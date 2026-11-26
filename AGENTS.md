@@ -92,11 +92,15 @@ administrateur. GulliFY n'a pas de « données précieuses orphelines » : rien 
 - `GoutsRayons::remplirMix` : ~45 % de connus ; un titre entendu depuis < 21 jours recule (jusqu'à −0,8),
   un titre déjà dans les mix/moments d'hier aussi (−0,35, `titresDejaProposes`) ; 3 titres par artiste
   au plus (desserré si le mix ferait < 15) ; « à redécouvrir » = jamais joué OU score ≤ 0,15.
-- Origine (`artists.origine`) : un groupe qui a ≥ 3 artistes de deux origines est coupé (`separerParOrigine`,
-  « Mix Québec » / « Mix France ») ; un mix nommé d'une étiquette de lieu (`origineDuTag`) ne garde que
-  ce lieu, et ses voisins ajoutés aussi. `contenu.origine` passé au modèle qui nomme les mix.
+- Origine (`artists.origine`, 1.24.1) : seules les SCÈNES francophones coupent un groupe (`SCENES` : Québec,
+  Acadie, France = France/Belgique/Suisse ; ≥ 3 artistes) → « Mix Québécois », « Mix France », « Mix Folk · Acadie ».
+  « Canada » est ambigu (souvent du Québec ou d'Acadie) : il suit ses voisins et passe dans un mix QC/Acadie
+  (`memeLieu`). États-Unis, Scandinavie… ne coupent rien (le punk suédois reste avec le californien).
+  Un mix nommé d'une étiquette de lieu (`origineDuTag`) ne garde que ce lieu, et ses voisins ajoutés aussi.
+  `contenu.origine` passé au modèle qui nomme les mix. Vérifié sur une COPIE de la base de la maison
+  (mysqldump vers un MySQL jetable) : 0–16 % de titres repris d'une nuit à l'autre, Mix Québécois pur.
 - Mix de style (`mixesDeStyle`, `contenu.style`) : jusqu'à 3, pour les étiquettes du profil (pas larges,
-  pas de lieu) portées (≥ 0,25) par ≥ 5 artistes de la bibliothèque, même jamais écoutés, sans voisins.
+  pas de lieu, pas « punk » si « punk rock » existe) portées (≥ 0,25) par ≥ 5 artistes de la bibliothèque, même jamais écoutés, sans voisins.
 - Mix du matin : sans artistes « intenses » (`GoutsRayons::intense` sur genres + étiquettes ≥ 0,4 :
   métal, hardcore, punk…) ; repli sur l'ancien mix si ça ne fait pas 12 titres.
 - Essais : `scripts/test-gouts.php`, section « Mix variés ».

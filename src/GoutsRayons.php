@@ -39,6 +39,9 @@ class GoutsRayons
         'french', 'male vocalists', 'female vocalists', 'usa', 'canada', 'english', 'swedish', 'german',
         'australian', 'californian', 'singer songwriter', 'favorite songs'];
 
+    /** Étiquettes de langue : dans un mix d'une scène, le lieu dit mieux (« Mix France »). */
+    public const TAGS_LANGUE = ['francophone', 'french', 'chanson', 'chanson francophone', 'francais', 'anglophone'];
+
     /**
      * @param bool $reseau false : sans appel au dehors (photos d'artistes,
      *                     modèle de langue) — l'analyse faite à la volée par l'API.
@@ -195,37 +198,75 @@ class GoutsRayons
     }
 
     /**
-     * Un groupe qui mêle deux scènes (au moins trois artistes du Québec ET
-     * trois de France, par exemple) devient deux mix, un par origine. Les
-     * artistes sans origine connue suivent leur plus proche voisin.
+     * Les scènes qu'un mix ne mélange pas : Last.fm rapproche le Québec, l'Acadie
+     * et la France parce qu'ils partagent la langue, alors que ce sont des
+     * mondes à part. Le reste (États-Unis, Royaume-Uni, Scandinavie…) ne coupe
+     * rien : du skate punk suédois et californien vont ensemble.
+     */
+    public const SCENES = ['Québec' => 'Québec', 'Acadie' => 'Acadie',
+                           'France' => 'France', 'Belgique' => 'France', 'Suisse' => 'France'];
+
+    /**
+     * Un artiste d'origine $art va-t-il dans un mix de $lieu ? « Canada » est
+     * ambigu (Last.fm dit « canadian » de bien des groupes du Québec et
+     * d'Acadie) : il passe dans un mix du Québec ou d'Acadie. Sans origine :
+     * $inconnuOk décide.
+     */
+    public static function memeLieu(?string $art, string $lieu, bool $inconnuOk): bool
+    {
+        if ($art === null) return $inconnuOk;
+        $scene = self::SCENES[$lieu] ?? $lieu;
+        if ((self::SCENES[$art] ?? $art) === $scene) return true;
+        return $art === Origine::CANADA && in_array($scene, ['Québec', 'Acadie'], true);
+    }
+
+    /**
+     * Un groupe qui compte au moins trois artistes d'une scène (Québec, Acadie,
+     * France) devient un mix par scène. Les artistes sans origine, ou du
+     * « Canada », suivent leur plus proche voisin ; ceux d'ailleurs (punk
+     * américain dans un groupe surtout québécois) forment leur propre mix s'ils
+     * sont au moins cinq, sinon le quittent — ils ont leurs mix de style.
      *
-     * @return array{0: array<string, int[]>, 1: array<string, string>} groupes, origine imposée par groupe
+     * @return array{0: array<string, int[]>, 1: array<string, string>} groupes, scène imposée par groupe
      */
     private static function separerParOrigine(array $groupes, array $origines, array $voisins): array
     {
         $out = [];
         $imposee = [];
         foreach ($groupes as $l => $membres) {
-            $parOrigine = [];
-            foreach ($membres as $a) if (isset($origines[$a])) $parOrigine[$origines[$a]][] = $a;
-            $grandes = array_filter($parOrigine, fn($g) => count($g) >= 3);
-            if (count($grandes) < 2) { $out[$l] = $membres; continue; }
-            foreach ($grandes as $o => $g) { $out["$l:$o"] = $g; $imposee["$l:$o"] = $o; }
+            $parScene = [];
             foreach ($membres as $a) {
-                if (isset($origines[$a]) && isset($grandes[$origines[$a]])) continue;
-                // Une autre origine (une seule Belge parmi Québec et France) ou
-                // aucune : elle va où sont ses voisins les plus proches.
-                $mieux = null;
-                $s = -1.0;
-                foreach ($grandes as $o => $g) {
-                    $v = 0.0;
-                    foreach ($g as $m) $v = max($v, $voisins[$a][$m] ?? 0);
-                    if ($v > $s) { $s = $v; $mieux = $o; }
-                }
-                // Sans origine : on la suit seulement si elle est voisine ;
-                // une origine connue mais différente ne rejoint jamais.
-                if ($mieux !== null && !isset($origines[$a]) && $s > 0) $out["$l:$mieux"][] = $a;
+                $sc = self::SCENES[$origines[$a] ?? ''] ?? null;
+                if ($sc !== null) $parScene[$sc][] = $a;
             }
+            $grandes = array_filter($parScene, fn($g) => count($g) >= 3);
+            // Une seule scène et rien d'autre de connu : le groupe est déjà pur.
+            $autres = array_filter($membres, fn($a) => isset($origines[$a]) && $origines[$a] !== Origine::CANADA
+                                                   && !isset(self::SCENES[$origines[$a]]));
+            $petites = array_diff(array_keys($parScene), array_keys($grandes));
+            if ($grandes === [] || (count($grandes) === 1 && $autres === [] && $petites === [])) { $out[$l] = $membres; continue; }
+            foreach ($grandes as $sc => $g) { $out["$l:$sc"] = $g; $imposee["$l:$sc"] = $sc; }
+            $reste = [];
+            foreach ($membres as $a) {
+                $o = $origines[$a] ?? null;
+                if ($o !== null && isset($grandes[self::SCENES[$o] ?? ''])) continue;
+                if ($o !== null && $o !== Origine::CANADA) {
+                    if (!isset(self::SCENES[$o])) $reste[] = $a;
+                    continue; // une petite scène (deux Français parmi le Québec) : ni l'un ni l'autre
+                }
+                $mieux = null;
+                $s = 0.0;
+                foreach ($grandes as $sc => $g) {
+                    if (!self::memeLieu($o, $sc, true)) continue;
+                    foreach ($g as $m) {
+                        $v = $voisins[$a][$m] ?? 0;
+                        if ($v > $s) { $s = $v; $mieux = $sc; }
+                    }
+                }
+                if ($mieux !== null) $out["$l:$mieux"][] = $a;
+                else $reste[] = $a;
+            }
+            if (count($reste) >= 5) $out["$l:"] = $reste;
         }
         return [$out, $imposee];
     }
@@ -287,7 +328,7 @@ class GoutsRayons
         // Le Québec et la France ne partagent plus un mix : la provenance
         // enregistrée tranche là où Last.fm les rapproche (même langue).
         [$gros, $imposee] = self::separerParOrigine($gros, $ctx['origines'], $voisins);
-        $gros = array_slice($gros, 0, 7, true);
+        $gros = array_slice($gros, 0, 6, true);
 
         $cles = $ctx['cles'];
         $tags = $ctx['tags'];
@@ -303,7 +344,7 @@ class GoutsRayons
             // Un mix qui porte le nom d'un lieu (« Québécois », « Chanson
             // française ») ne garde que les artistes de ce lieu.
             if ($origine === null && $tag !== null && ($o = self::origineDuTag($tag)) !== null) {
-                $restent = array_values(array_filter($membres, fn($a) => ($ctx['origines'][$a] ?? $o) === $o));
+                $restent = array_values(array_filter($membres, fn($a) => self::memeLieu($ctx['origines'][$a] ?? null, $o, true)));
                 if (count($restent) >= 2) {
                     $membres = $restent;
                     $origine = $o;
@@ -316,10 +357,12 @@ class GoutsRayons
             if (count($titres) < 12) continue;
             $dejaNommes[] = $tag;
             $membresDesMix[] = $membres;
-            // Coupé en deux par origine : le lieu nomme le mix (« Mix Québec »,
-            // « Mix France »), sauf si l'étiquette le dit déjà (« Rock québécois »).
-            if (isset($imposee[$l]) && ($tag === null || self::origineDuTag($tag) !== $origine)) {
+            // Coupé par scène : le lieu est dans le nom (« Mix Punk rock · Québec »),
+            // sauf si l'étiquette le dit déjà (« Mix Chanson française »).
+            if (isset($imposee[$l]) && ($tag === null || in_array($tag, self::TAGS_LANGUE, true))) {
                 $nom = 'Mix ' . $origine;
+            } elseif (isset($imposee[$l]) && self::origineDuTag($tag) === null) {
+                $nom = 'Mix ' . self::joli($tag) . ' · ' . $origine;
             } else {
                 $nom = $tag !== null ? 'Mix ' . self::joli($tag) : ($origine !== null ? 'Mix ' . $origine : 'Mix ' . $noms[$membres[0]]);
             }
@@ -355,6 +398,9 @@ class GoutsRayons
             $tag = (string)$tag;
             if (in_array($tag, self::TAGS_LARGES, true) || in_array($tag, $dejaNommes, true)) continue;
             if (preg_match('/^\d{2,4}s$/', $tag) || self::origineDuTag($tag) !== null) continue;
+            // « Punk » quand « Punk rock » est déjà là : le même mix sous un autre nom.
+            $racine = fn(?string $t) => preg_replace('/ rock$/', '', (string)$t);
+            foreach ($dejaNommes as $d) if ($d !== null && $racine($d) === $racine($tag)) continue 2;
             $membres = [];
             foreach ($ctx['cles'] as $a => $cle) {
                 if (($ctx['tags'][$cle][$tag] ?? 0) < 0.25 || isset($rejets['artist'][$a])) continue;
@@ -408,7 +454,7 @@ class GoutsRayons
         if ($o['proches'] ?? true) {
             foreach ($membres as $a) foreach ($voisins[$a] ?? [] as $v => $s) {
                 if (in_array($v, $membres, true) || isset($exclus[$v])) continue;
-                if ($origine !== null && ($origines[$v] ?? null) !== $origine) continue;
+                if ($origine !== null && !self::memeLieu($origines[$v] ?? null, $origine, false)) continue;
                 $proches[$v] = max($proches[$v] ?? 0, $s);
             }
             arsort($proches);
@@ -514,7 +560,7 @@ class GoutsRayons
         foreach ($score as $t => $_) {
             $t = (string)$t;
             if (in_array($t, self::TAGS_LARGES, true) || in_array($t, $deja, true)) continue;
-            if (($lieu = self::origineDuTag($t)) !== null && ($sansLieu || ($origine !== null && $lieu !== $origine))) continue;
+            if (($lieu = self::origineDuTag($t)) !== null && ($sansLieu || ($origine !== null && (self::SCENES[$lieu] ?? $lieu) !== (self::SCENES[$origine] ?? $origine)))) continue;
             if (preg_match('/^\d{2,4}s$/', $t)) continue; // « 90s » : une époque, pas un style
             return $t;
         }

@@ -441,11 +441,16 @@ if ($qc) {
 }
 // Deux scènes dans un même groupe : coupé en deux mix.
 $sep = new ReflectionMethod(GoutsRayons::class, 'separerParOrigine');
-[$g2, $imp] = $sep->invoke(null, ['x' => [1, 2, 3, 4, 5, 6, 7, 8]],
-    [1 => 'Québec', 2 => 'Québec', 3 => 'Québec', 4 => 'France', 5 => 'France', 6 => 'France', 7 => 'Belgique'],
-    [8 => [1 => 0.9], 7 => [4 => 0.8]]);
-ok(($imp['x:Québec'] ?? null) === 'Québec' && ($imp['x:France'] ?? null) === 'France', 'deux scènes : deux mix');
-ok(in_array(8, $g2['x:Québec'], true) && !in_array(7, $g2['x:France'] ?? [], true), 'sans origine : suit son voisin ; autre lieu : écarté');
+[$g2, $imp] = $sep->invoke(null, ['x' => [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]],
+    [1 => 'Québec', 2 => 'Québec', 3 => 'Québec', 4 => 'France', 5 => 'France', 6 => 'Belgique', 7 => 'États-Unis', 9 => 'Canada', 10 => 'Acadie'],
+    [8 => [1 => 0.9], 9 => [2 => 0.5], 7 => [4 => 0.8], 10 => [1 => 0.9]]);
+ok(($imp['x:Québec'] ?? null) === 'Québec' && ($imp['x:France'] ?? null) === 'France', 'deux scènes : deux mix (la Belgique avec la France)');
+ok(in_array(8, $g2['x:Québec'], true) && in_array(9, $g2['x:Québec'], true), 'sans origine, ou « Canada » : suit son voisin');
+$tous = array_merge(...array_values($g2));
+ok(!in_array(7, $tous, true) && !in_array(10, $tous, true), 'États-Unis seul, Acadie seule : quittent le groupe');
+[$g3, $imp3] = $sep->invoke(null, ['y' => [1, 2, 3, 4, 5]], [1 => 'États-Unis', 2 => 'Scandinavie', 3 => 'États-Unis', 4 => 'Royaume-Uni'], []);
+ok($imp3 === [] && $g3 === ['y' => [1, 2, 3, 4, 5]], 'punk américain et suédois : pas coupé');
+ok(GoutsRayons::memeLieu('Canada', 'Québec', false) && !GoutsRayons::memeLieu('France', 'Québec', true) && GoutsRayons::memeLieu('Suisse', 'France', false), 'même lieu : Canada ambigu, Suisse avec la France');
 $db->exec("UPDATE artists SET origine = NULL WHERE user = '$U'");
 $db->prepare("DELETE FROM artistes_tags WHERE tag = 'quebecois' AND cle LIKE 'essaigouts%'")->execute();
 
