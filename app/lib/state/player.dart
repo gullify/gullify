@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -64,6 +66,14 @@ final audioHandlerBinderProvider = Provider<void>((ref) {
   final usable = auth.serverUrl != null &&
       (auth.token?.isNotEmpty ?? false) &&
       auth.status != AuthStatus.needsServer;
+  // Déconnecté, ou plus de serveur : le menu gardé pour la voiture était
+  // celui d'un compte qui n'est plus là.
+  // (Hors réseau, la session peut être « needsLogin » en gardant son jeton :
+  // c'est justement là que le menu gardé sert. Seul un jeton parti l'efface.)
+  if (auth.status == AuthStatus.needsServer ||
+      (auth.status == AuthStatus.needsLogin && (auth.token?.isEmpty ?? true))) {
+    unawaited(handler.menus.oublier());
+  }
   handler.logAA('binder: auth=${auth.status.name}'
       '${!authenticated && usable ? ' (jeton hors ligne)' : ''}');
   // Chaque liaison est indépendante et protégée : une erreur sur l'une (ex.

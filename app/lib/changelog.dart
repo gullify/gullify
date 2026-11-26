@@ -8,6 +8,12 @@ class ReleaseNote {
 }
 
 const kChangelog = <ReleaseNote>[
+  ReleaseNote('3.101.0', [
+    'Android Auto : une coupure de réseau (tunnel, coin de rang) ne vide plus le menu. La voiture garde le dernier accueil qui a marché — tes mix « Pour toi » compris — et chaque écran déjà ouvert, avec un bouton « Actualiser » en haut ; tout se recharge seul au retour du signal.',
+    'Android Auto : « Pour toi » ne disparaît plus de l\'accueil quand le serveur tarde une fois ; les mix d\'avant restent et se mettent à jour d\'eux-mêmes. L\'accueil est aussi gardé sur le téléphone : relancée sans réseau, l\'app le retrouve entier.',
+    'Android Auto : lancer un mix survit à une coupure d\'un instant (trois essais au lieu d\'un).',
+    'Pour toi : des mix qui changent chaque jour (moins de répétitions, trois chansons par artiste au plus), le Québec, l\'Acadie et la France chacun dans son mix, des mix de style (ska, hip-hop…) et un mix du matin en douceur (serveur 1.24.1).',
+  ]),
   ReleaseNote('3.100.2', [
     'Télé : la connexion demande le courriel et le mot de passe de la maison quand la maison a ses comptes communs (elle demandait toujours un nom d\'utilisateur), et un bouton « Changer de serveur » ramène au choix de la maison.',
     '« Écouter sur… » : un appareil vu sous deux noms n\'apparaît plus qu\'une fois et ne reçoit plus la musique en double ; retirer le dernier appareil d\'un groupe ne fait plus planter l\'app.',

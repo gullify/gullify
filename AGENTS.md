@@ -104,3 +104,14 @@ administrateur. GulliFY n'a pas de « données précieuses orphelines » : rien 
 - Mix du matin : sans artistes « intenses » (`GoutsRayons::intense` sur genres + étiquettes ≥ 0,4 :
   métal, hardcore, punk…) ; repli sur l'ancien mix si ça ne fait pas 12 titres.
 - Essais : `scripts/test-gouts.php`, section « Mix variés ».
+
+## Android Auto : le menu survit aux coupures (app 3.101.0)
+- `lib/audio/menu_cache.dart` (`handler.menus`) : chaque catégorie réussie (`_getCategory`) est retenue ;
+  un échec ressert la dernière réponse avec « Actualiser » (`RETRY_<id>`) en tête (`_repliGarde`), au lieu du
+  seul « Réessayer » + téléchargements. L'accueil et la section Pour toi (`SECTION_POURTOI`) sont aussi sur le
+  disque (`aa_menu.json`) : app relancée sans réseau = accueil entier.
+- Pour toi qui échoue SEUL : section gardée + `_rechargerPourToi` (boucle de réessai → `notifyChildrenChanged(home)`).
+  Avant, un délai de 8 s une seule fois faisait disparaître la section jusqu'au lendemain.
+- `_playPourToi` : trois essais (`rayonReessai`). Cache oublié à la déconnexion (jeton parti, PAS sur
+  `needsLogin` avec jeton = hors réseau) et au changement serveur ↔ dossier local.
+- Essais : `app/test/aa_menu_garde_test.dart`.

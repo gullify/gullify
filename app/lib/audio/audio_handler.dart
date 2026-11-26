@@ -19,6 +19,7 @@ import 'equalizer.dart';
 import 'fade.dart';
 import 'autoplay.dart';
 import 'local_mode.dart';
+import 'menu_cache.dart';
 import 'prefetch.dart';
 import 'resume_store.dart';
 import 'tuned_player.dart';
@@ -407,6 +408,14 @@ class GullifyAudioHandler extends BaseAudioHandler
   /// reprise d'Android Auto (idée #103) ; voir resume_store.dart.
   final resume = ResumeStore();
 
+  /// Le dernier menu Android Auto qui a marché : une coupure de réseau le
+  /// resert au lieu de vider l'écran (l'accueil et « Pour toi » sur le disque).
+  final menus = MenuCache(persistes: {BrowseIds.home, _cleCachePourToi});
+
+  /// La section « Pour toi » de l'accueil, gardée à part : elle peut échouer
+  /// seule (délai du serveur) sans que le reste de l'accueil échoue.
+  static const _cleCachePourToi = 'SECTION_POURTOI';
+
   // Réglage des tampons et verrou réseau : voir tuned_player.dart, d'où sortent
   // tous les lecteurs de l'app.
   //
@@ -670,6 +679,8 @@ class GullifyAudioHandler extends BaseAudioHandler
     localArtists = artists;
     if (!_modeResolved.isCompleted) _modeResolved.complete();
     if (changed) {
+      // Changer de source (serveur ↔ dossier) : le menu gardé ne vaut plus.
+      unawaited(menus.oublier());
       logAA('dossier local : ${songs.length} titres '
           '(mode ${mode ? "local" : "serveur"})');
       _notifyChildrenChanged(BrowseIds.root);
@@ -2572,7 +2583,8 @@ class GullifyAudioHandler extends BaseAudioHandler
     if (parentMediaId.startsWith('RETRY_')) {
       final parent = parentMediaId.substring('RETRY_'.length);
       final items = await _retryNow(parent);
-      return items ?? _offlineFallback(parent);
+      if (items != null) return items;
+      return await _repliGarde(parent) ?? _offlineFallback(parent);
     }
 
     try {
@@ -2595,9 +2607,29 @@ class GullifyAudioHandler extends BaseAudioHandler
       // relance en arrière-plan jusqu'au retour du signal.
       logAA('ERREUR getChildren: $e');
       _scheduleReload(parentMediaId);
-      return _offlineFallback(parentMediaId);
+      return await _repliGarde(parentMediaId) ?? _offlineFallback(parentMediaId);
     }
   }
+
+  /// Le menu d'avant la coupure, avec « Actualiser » en tête — ou `null` si
+  /// cette catégorie n'a jamais été chargée.
+  Future<List<MediaItem>?> _repliGarde(String parentMediaId) async {
+    final garde = await menus.lire(parentMediaId);
+    if (garde == null) return null;
+    logAA('→ ${garde.length} items gardés (hors réseau)');
+    return [_actualiserItem(parentMediaId), ...garde];
+  }
+
+  /// « Actualiser » : recharge la catégorie tout de suite (le réessai
+  /// automatique continue de toute façon en arrière-plan).
+  MediaItem _actualiserItem(String parentMediaId, {Map<String, dynamic>? extras}) =>
+      MediaItem(
+        id: BrowseIds.retry(parentMediaId),
+        title: 'Actualiser',
+        artist: 'Hors réseau — se recharge tout seul au retour du signal',
+        playable: false,
+        extras: extras,
+      );
 
   // ── La racine de reprise (idée #103) ───────────────────────────────────────
 
@@ -3059,6 +3091,10 @@ class GullifyAudioHandler extends BaseAudioHandler
 
   static const _maxReloadAttempts = 120;
 
+  /// Attente entre deux essais pour lancer un mix (modifiable par les essais).
+  @visibleForTesting
+  Duration rayonReessai = const Duration(seconds: 2);
+
   // ── L'accueil : un écran, quatre sections ────────────────────────────────
   //
   // « Pour la route » ne demande rien, « Pour toi » (mix, découvertes) et
@@ -3084,21 +3120,41 @@ class GullifyAudioHandler extends BaseAudioHandler
     final repo = await _awaitRepository(timeout: accueilAttente);
     if (repo != null) {
       try {
-        return await _accueilComplet(repo, point);
+        return await _getCategory(BrowseIds.home, repo);
       } catch (e) {
-        logAA('accueil incomplet ($e) : on garde les raccourcis');
+        logAA('accueil incomplet ($e)');
       }
     }
     // Pas de session, ou le serveur n'a pas répondu : on ne renvoie SURTOUT
-    // pas le repli « Réessayer » des autres catégories. L'accueil garde ses
-    // raccourcis — le temps d'y toucher, la session est souvent revenue — et
-    // se recomplète de lui-même.
+    // pas le repli « Réessayer » des autres catégories. L'accueil d'avant la
+    // coupure revient tel quel (mix compris) ; à défaut, les raccourcis. Il se
+    // recomplète de lui-même, et « Actualiser » le force.
     _scheduleReload(BrowseIds.home);
+    final actualiser =
+        _actualiserItem(BrowseIds.home, extras: _dansLaSection(sectionRoute));
+    final garde = repo != null ? await menus.lire(BrowseIds.home) : null;
+    if (garde != null) {
+      logAA('→ accueil gardé (${garde.length} items)');
+      final route = garde.where((m) => _section(m) == sectionRoute).toList();
+      final reste = garde.where((m) => _section(m) != sectionRoute);
+      return [
+        ...route,
+        actualiser,
+        for (final m in reste)
+          // La reprise du disque est plus fraîche que celle du menu gardé.
+          if (m.id == BrowseIds.resume && point != null) _repriseItem(point)
+          else if (m.id != BrowseIds.resume) m,
+      ];
+    }
     return [
       ..._pourLaRoute(),
+      if (repo != null) actualiser,
       if (point != null) _repriseItem(point),
     ];
   }
+
+  static String? _section(MediaItem m) =>
+      m.extras?[titreDeSection] as String?;
 
   Future<List<MediaItem>> _accueilComplet(
     LibraryRepository repo,
@@ -3111,10 +3167,17 @@ class GullifyAudioHandler extends BaseAudioHandler
     final nouveautes = await repo.recentAlbums();
     // Pour toi : un serveur d'avant (sans pour-toi.php) ou une analyse pas
     // encore faite ne doit jamais faire tomber l'accueil.
-    final pourToi = await _pourToiItems().catchError((Object e) {
-      logAA('pour toi indisponible ($e)');
-      return const <MediaItem>[];
-    });
+    List<MediaItem> pourToi;
+    try {
+      pourToi = await _pourToiItems();
+      menus.retenir(_cleCachePourToi, pourToi);
+    } catch (e) {
+      // Le serveur a tardé ou la connexion a sauté : les mix d'avant restent à
+      // l'écran, et la section se rafraîchit d'elle-même dès qu'il répond.
+      logAA('pour toi indisponible ($e) : section gardée');
+      pourToi = await menus.lire(_cleCachePourToi) ?? const <MediaItem>[];
+      _rechargerPourToi();
+    }
     // Le titre qu'on reprend est presque toujours le dernier joué : sans ça,
     // la même chanson ouvrirait l'écran deux fois de suite.
     final sansLaReprise = [
@@ -3183,11 +3246,44 @@ class GullifyAudioHandler extends BaseAudioHandler
     ];
   }
 
-  /// Joue un rayon « Pour toi » choisi dans la voiture.
+  /// La section « Pour toi » a échoué seule : on la redemande en arrière-plan
+  /// et, dès qu'elle revient, la voiture recharge l'accueil.
+  void _rechargerPourToi() {
+    if (!_reloading.add(_cleCachePourToi)) return;
+    unawaited(() async {
+      for (var i = 0; i < _maxReloadAttempts; i++) {
+        await Future<void>.delayed(reloadDelays[
+            i < reloadDelays.length ? i : reloadDelays.length - 1]);
+        try {
+          final items = await _pourToiItems();
+          menus.retenir(_cleCachePourToi, items);
+          logAA('pour toi revenu → rechargement de l\'accueil');
+          _notifyChildrenChanged(BrowseIds.home);
+          break;
+        } catch (_) {
+          continue;
+        }
+      }
+      _reloading.remove(_cleCachePourToi);
+    }());
+  }
+
+  /// Joue un rayon « Pour toi » choisi dans la voiture. Une coupure d'un
+  /// instant ne doit pas faire échouer le toucher : trois essais.
   Future<void> _playPourToi(String mediaId) async {
     final id = int.tryParse(mediaId.substring('POURTOI_'.length));
     final repo = pourToiRepository;
-    final detail = (id == null || repo == null) ? null : await repo.rayon(id);
+    RayonDetail? detail;
+    if (id != null && repo != null) {
+      for (var essai = 0; essai < 3 && detail == null; essai++) {
+        try {
+          detail = await repo.rayon(id);
+        } catch (e) {
+          logAA('rayon $id : essai ${essai + 1} échoué ($e)');
+          if (essai < 2) await Future<void>.delayed(rayonReessai);
+        }
+      }
+    }
     if (detail == null || detail.titres.isEmpty) {
       logAA('→ rayon Pour toi vide ou renouvelé');
       playbackState.add(playbackState.value.copyWith(
@@ -3300,6 +3396,18 @@ class GullifyAudioHandler extends BaseAudioHandler
   }
 
   Future<List<MediaItem>> _getCategory(
+    String parentMediaId,
+    LibraryRepository repo,
+  ) async {
+    final items = await _getCategoryBrut(parentMediaId, repo);
+    // Un écran qui n'est lui-même qu'un « Réessayer » ne se garde pas.
+    if (items.isNotEmpty && !items.first.id.startsWith('RETRY_')) {
+      menus.retenir(parentMediaId, items);
+    }
+    return items;
+  }
+
+  Future<List<MediaItem>> _getCategoryBrut(
     String parentMediaId,
     LibraryRepository repo,
   ) async {
