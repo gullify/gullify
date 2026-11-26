@@ -87,3 +87,16 @@ administrateur. GulliFY n'a pas de « données précieuses orphelines » : rien 
   propriétaire (`TransitionAnalysis::forSongs`). Sans ça, l'aléatoire de la maison jouait sans mesure.
 - App : un titre sans mesure reprend `_normBase` (volume normalisé SANS `headroomGain`), jamais `_trackVolume`
   (qui contient déjà la compensation : la remultiplier faisait fondre le son titre après titre).
+
+## Mix « Pour toi » variés (serveur 1.24.0)
+- `GoutsRayons::remplirMix` : ~45 % de connus ; un titre entendu depuis < 21 jours recule (jusqu'à −0,8),
+  un titre déjà dans les mix/moments d'hier aussi (−0,35, `titresDejaProposes`) ; 3 titres par artiste
+  au plus (desserré si le mix ferait < 15) ; « à redécouvrir » = jamais joué OU score ≤ 0,15.
+- Origine (`artists.origine`) : un groupe qui a ≥ 3 artistes de deux origines est coupé (`separerParOrigine`,
+  « Mix Québec » / « Mix France ») ; un mix nommé d'une étiquette de lieu (`origineDuTag`) ne garde que
+  ce lieu, et ses voisins ajoutés aussi. `contenu.origine` passé au modèle qui nomme les mix.
+- Mix de style (`mixesDeStyle`, `contenu.style`) : jusqu'à 3, pour les étiquettes du profil (pas larges,
+  pas de lieu) portées (≥ 0,25) par ≥ 5 artistes de la bibliothèque, même jamais écoutés, sans voisins.
+- Mix du matin : sans artistes « intenses » (`GoutsRayons::intense` sur genres + étiquettes ≥ 0,4 :
+  métal, hardcore, punk…) ; repli sur l'ancien mix si ça ne fait pas 12 titres.
+- Essais : `scripts/test-gouts.php`, section « Mix variés ».

@@ -369,6 +369,86 @@ $famE = array_filter($lies, fn($s) => in_array(GoutsRadio::infosTitres($db, $U, 
     [$artistes['E'], $artistes['F'], $artistes['G']], true));
 ok($etat['sec'] === false && count($famE) >= 5, 'liens du monde vers la bibliothèque : E, F, G joués (' . count($famE) . ')');
 
+// ── Mix : variété, style, origine, matin ────────────────────────────────
+echo "Mix variés (style, origine, matin)\n";
+ok(GoutsRayons::intense('Métal') && GoutsRayons::intense('melodic hardcore') && GoutsRayons::intense('ska punk'), 'intense : métal, hardcore, punk');
+ok(!GoutsRayons::intense('Folk') && !GoutsRayons::intense('ska') && !GoutsRayons::intense('chanson francaise'), 'doux : folk, ska, chanson');
+ok(GoutsRayons::origineDuTag('quebecois') === 'Québec' && GoutsRayons::origineDuTag('skate punk') === null, 'étiquette de lieu');
+
+// Une famille « ska » : six artistes de huit titres ; on n'écoute que Ska1,
+// la moitié hier, l'autre moitié il y a deux mois.
+$ska = [];
+for ($k = 1; $k <= 6; $k++) {
+    $db->prepare('INSERT INTO artists (name, user, genre) VALUES (?, ?, ?)')->execute(["EssaiGouts Ska$k", $U, 'Reggae']);
+    $a = (int)$db->lastInsertId();
+    $db->prepare('INSERT INTO albums (artist_id, name, genre) VALUES (?, ?, ?)')->execute([$a, "Album Ska$k", 'Reggae']);
+    $al = (int)$db->lastInsertId();
+    $ska[$k] = ['id' => $a, 'titres' => []];
+    for ($t = 1; $t <= 8; $t++) {
+        $db->prepare('INSERT INTO songs (album_id, title, track_number, duration, file_path) VALUES (?, ?, ?, 200, ?)')
+           ->execute([$al, "Ska$k-$t", $t, "essai/ska$k/$t.mp3"]);
+        $ska[$k]['titres'][] = (int)$db->lastInsertId();
+    }
+    $tag->execute([Gouts::cle("EssaiGouts Ska$k"), 'ska', 1.0]);
+}
+foreach ($ska[1]['titres'] as $i => $id) {
+    $heures = $i < 4 ? 20 : 24 * 60;
+    foreach ([1, 2, 3, 4] as $_) $ecoute->execute([$id, $U, $heures, 200, 1, 0]);
+}
+Gouts::analyserProfil($db, $U);
+$frais = 0;
+$vieux = 0;
+$mixSka = null;
+for ($essai = 0; $essai < 6; $essai++) {
+    GoutsRayons::construire($db, $U, false);
+    $q = $db->prepare("SELECT contenu FROM gouts_rayons WHERE user = ? AND type = 'mix'");
+    $q->execute([$U]);
+    foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $c) {
+        $c = json_decode($c, true);
+        if (($c['tag'] ?? null) !== 'ska') continue;
+        $mixSka ??= $c;
+        $ids = array_column($c['titres'], 'id');
+        $frais += count(array_intersect($ids, array_slice($ska[1]['titres'], 0, 4)));
+        $vieux += count(array_intersect($ids, array_slice($ska[1]['titres'], 4)));
+    }
+}
+ok($mixSka !== null, 'un « Mix Ska » bâti sur l\'étiquette, même pour des artistes jamais écoutés');
+if ($mixSka) {
+    $inf = GoutsRadio::infosTitres($db, $U, array_column($mixSka['titres'], 'id'));
+    $parA = array_count_values(array_map(fn($i) => $i['artiste'], $inf));
+    ok(count($parA) >= 5, 'mix de style : ' . count($parA) . ' artistes différents');
+    ok(max($parA) <= 3, 'mix de style : trois titres par artiste au plus (' . max($parA) . ')');
+}
+ok($vieux > $frais, "titres entendus hier : reculent ($frais) devant ceux d'il y a deux mois ($vieux)");
+
+// Origine : A, B, D du Québec, C de France, et le groupe A-D étiqueté « quebecois ».
+$db->prepare('UPDATE artists SET origine = ? WHERE id IN (?, ?, ?)')->execute(['Québec', $artistes['A'], $artistes['B'], $artistes['D']]);
+$db->prepare('UPDATE artists SET origine = ? WHERE id = ?')->execute(['France', $artistes['C']]);
+foreach (['A', 'B', 'C', 'D'] as $l) $tag->execute([Gouts::cle("EssaiGouts $l"), 'quebecois', 3.0]);
+GoutsRayons::construire($db, $U, false);
+$q = $db->prepare("SELECT titre, contenu FROM gouts_rayons WHERE user = ? AND type = 'mix'");
+$q->execute([$U]);
+$qc = null;
+foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) {
+    $c = json_decode($r['contenu'], true);
+    if (($c['origine'] ?? null) === 'Québec') $qc = $r + ['c' => $c];
+}
+ok($qc !== null && str_contains($qc['titre'], 'Québécois'), 'mix nommé d\'un lieu : « ' . ($qc['titre'] ?? '—') . ' »');
+if ($qc) {
+    $inf = GoutsRadio::infosTitres($db, $U, array_column($qc['c']['titres'], 'id'));
+    $deFrance = array_filter($inf, fn($i) => $i['artiste'] === $artistes['C']);
+    ok($deFrance === [], 'mix du Québec : rien de l\'artiste de France');
+}
+// Deux scènes dans un même groupe : coupé en deux mix.
+$sep = new ReflectionMethod(GoutsRayons::class, 'separerParOrigine');
+[$g2, $imp] = $sep->invoke(null, ['x' => [1, 2, 3, 4, 5, 6, 7, 8]],
+    [1 => 'Québec', 2 => 'Québec', 3 => 'Québec', 4 => 'France', 5 => 'France', 6 => 'France', 7 => 'Belgique'],
+    [8 => [1 => 0.9], 7 => [4 => 0.8]]);
+ok(($imp['x:Québec'] ?? null) === 'Québec' && ($imp['x:France'] ?? null) === 'France', 'deux scènes : deux mix');
+ok(in_array(8, $g2['x:Québec'], true) && !in_array(7, $g2['x:France'] ?? [], true), 'sans origine : suit son voisin ; autre lieu : écarté');
+$db->exec("UPDATE artists SET origine = NULL WHERE user = '$U'");
+$db->prepare("DELETE FROM artistes_tags WHERE tag = 'quebecois' AND cle LIKE 'essaigouts%'")->execute();
+
 nettoyer($db, $U);
 echo "\n$total essais, $echecs échec(s).\n";
 exit($echecs ? 1 : 0);

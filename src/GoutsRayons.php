@@ -4,7 +4,11 @@
  *
  *  - mix       Les « Daily Mix » : les artistes aimés regroupés par affinité
  *              (propagation d'étiquettes sur le graphe des voisins), un mix par
- *              groupe : surtout du connu et aimé, un tiers à redécouvrir.
+ *              groupe, coupé en deux si deux origines s'y mêlent (Québec /
+ *              France) ; puis jusqu'à trois mix de STYLE (« ska ») avec tous
+ *              les artistes qui portent l'étiquette. Moins de la moitié de
+ *              connu, trois titres par artiste au plus, et ce qu'on a entendu
+ *              depuis trois semaines ou vu dans le mix d'hier recule.
  *  - decouvertes  « Découvertes de la semaine » : jamais écoutés, chez des
  *              artistes proches de ce qu'on aime — refaites chaque lundi.
  *  - boucle    « En boucle » : ce qui tourne le plus depuis 30 jours.
@@ -19,6 +23,7 @@ require_once __DIR__ . '/GoutsRadio.php';
 require_once __DIR__ . '/GoutsSources.php';
 require_once __DIR__ . '/TrackArtist.php';
 require_once __DIR__ . '/ImageUrl.php';
+require_once __DIR__ . '/Origine.php';
 
 class GoutsRayons
 {
@@ -48,8 +53,11 @@ class GoutsRayons
         $rejets = Gouts::rejets($db, $user);
         $noms = self::nomsArtistes($db, $user);
         $rayons = [];
+        // Ce qui est dans les mix d'hier recule : un mix se renouvelle chaque
+        // nuit au lieu de resservir les mêmes favoris.
+        $ctx = ['deja' => self::titresDejaProposes($db, $user)] + self::profilArtistes($db, $user, $noms);
 
-        foreach (self::mixes($db, $user, $affArt, $affTit, $voisins, $rejets, $noms) as $i => $m) {
+        foreach (self::mixes($db, $user, $affArt, $affTit, $voisins, $rejets, $noms, $ctx) as $i => $m) {
             $rayons[] = ['type' => 'mix', 'rang' => $i] + $m;
         }
         // Les découvertes ne changent qu'une fois par semaine (le lundi), ou
@@ -73,7 +81,7 @@ class GoutsRayons
         if ($b = self::enBoucle($db, $user)) $rayons[] = ['type' => 'boucle', 'rang' => 0] + $b;
         if ($o = self::oubliees($affTit, $rejets)) $rayons[] = ['type' => 'oubliees', 'rang' => 0] + $o;
         foreach (self::MOMENTS as $cle => $m) {
-            if ($r = self::moment($db, $user, $cle, $affTit, $voisins, $rejets, $noms)) {
+            if ($r = self::moment($db, $user, $cle, $affArt, $affTit, $voisins, $rejets, $noms, $ctx)) {
                 $rayons[] = ['type' => 'moment', 'rang' => 0, 'titre' => $m[2]] + $r + ['moment' => $cle];
             }
         }
@@ -118,9 +126,113 @@ class GoutsRayons
         return $out;
     }
 
+    /** Les titres des mix et mix du moment actuels : id => true. */
+    private static function titresDejaProposes(PDO $db, string $user): array
+    {
+        $q = $db->prepare("SELECT contenu FROM gouts_rayons WHERE user = ? AND type IN ('mix', 'moment')");
+        $q->execute([$user]);
+        $out = [];
+        foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $c) {
+            foreach ((json_decode((string)$c, true) ?: [])['titres'] ?? [] as $t) $out[(int)$t['id']] = true;
+        }
+        return $out;
+    }
+
+    /**
+     * Ce qu'on sait de chaque artiste de la bibliothèque : son origine
+     * (`artists.origine`, Québec, France…), et ses « traits » — genres
+     * enregistrés et étiquettes Last.fm marquées — qui disent s'il est doux
+     * ou intense.
+     *
+     * @return array{origines: array<int, string>, intenses: array<int, true>, tags: array<string, array<string, float>>, cles: array<int, string>}
+     */
+    private static function profilArtistes(PDO $db, string $user, array $noms): array
+    {
+        $origines = [];
+        $traits = [];
+        $q = $db->prepare('SELECT id, origine, genre FROM artists WHERE user = ?');
+        $q->execute([$user]);
+        foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $id = (int)$r['id'];
+            if (!empty($r['origine'])) $origines[$id] = (string)$r['origine'];
+            if (($g = Gouts::genreCle((string)$r['genre'])) !== '') $traits[$id][$g] = true;
+        }
+        try {
+            $q = $db->prepare('SELECT ag.artist_id, ag.genre FROM artiste_genres ag JOIN artists a ON a.id = ag.artist_id WHERE a.user = ?');
+            $q->execute([$user]);
+            foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) {
+                if (($g = Gouts::genreCle((string)$r['genre'])) !== '') $traits[(int)$r['artist_id']][$g] = true;
+            }
+        } catch (PDOException $e) {
+            // Base d'avant les genres multiples : le genre principal suffit.
+        }
+        $cles = [];
+        foreach ($noms as $id => $nom) $cles[$id] = Gouts::cle($nom);
+        $tags = Gouts::tagsDe($db, array_values($cles));
+        foreach ($cles as $id => $cle) {
+            foreach ($tags[$cle] ?? [] as $t => $p) if ($p >= 0.4) $traits[$id][$t] = true;
+        }
+        $intenses = [];
+        foreach ($traits as $id => $ts) {
+            foreach (array_keys($ts) as $t) {
+                if (self::intense((string)$t)) { $intenses[$id] = true; break; }
+            }
+        }
+        return ['origines' => $origines, 'intenses' => $intenses, 'tags' => $tags, 'cles' => $cles];
+    }
+
+    /** Un genre ou une étiquette qu'on n'entend pas au réveil. */
+    public static function intense(string $trait): bool
+    {
+        $t = Gouts::sansAccents(mb_strtolower($trait, 'UTF-8'));
+        return (bool)preg_match('/metal|hardcore|grind|thrash|punk|screamo|core$|dubstep|drum (and|n|&) bass|industrial|noise|crust|oi!?$/', $t);
+    }
+
+    /** L'origine que dit une étiquette seule (« quebecois » → Québec), ou null. */
+    public static function origineDuTag(string $tag): ?string
+    {
+        return Origine::depuisTags([['name' => $tag, 'count' => 1]]);
+    }
+
+    /**
+     * Un groupe qui mêle deux scènes (au moins trois artistes du Québec ET
+     * trois de France, par exemple) devient deux mix, un par origine. Les
+     * artistes sans origine connue suivent leur plus proche voisin.
+     *
+     * @return array{0: array<string, int[]>, 1: array<string, string>} groupes, origine imposée par groupe
+     */
+    private static function separerParOrigine(array $groupes, array $origines, array $voisins): array
+    {
+        $out = [];
+        $imposee = [];
+        foreach ($groupes as $l => $membres) {
+            $parOrigine = [];
+            foreach ($membres as $a) if (isset($origines[$a])) $parOrigine[$origines[$a]][] = $a;
+            $grandes = array_filter($parOrigine, fn($g) => count($g) >= 3);
+            if (count($grandes) < 2) { $out[$l] = $membres; continue; }
+            foreach ($grandes as $o => $g) { $out["$l:$o"] = $g; $imposee["$l:$o"] = $o; }
+            foreach ($membres as $a) {
+                if (isset($origines[$a]) && isset($grandes[$origines[$a]])) continue;
+                // Une autre origine (une seule Belge parmi Québec et France) ou
+                // aucune : elle va où sont ses voisins les plus proches.
+                $mieux = null;
+                $s = -1.0;
+                foreach ($grandes as $o => $g) {
+                    $v = 0.0;
+                    foreach ($g as $m) $v = max($v, $voisins[$a][$m] ?? 0);
+                    if ($v > $s) { $s = $v; $mieux = $o; }
+                }
+                // Sans origine : on la suit seulement si elle est voisine ;
+                // une origine connue mais différente ne rejoint jamais.
+                if ($mieux !== null && !isset($origines[$a]) && $s > 0) $out["$l:$mieux"][] = $a;
+            }
+        }
+        return [$out, $imposee];
+    }
+
     // ── Les mix quotidiens ──────────────────────────────────────────────
 
-    private static function mixes(PDO $db, string $user, array $affArt, array $affTit, array $voisins, array $rejets, array $noms): array
+    private static function mixes(PDO $db, string $user, array $affArt, array $affTit, array $voisins, array $rejets, array $noms, array $ctx): array
     {
         $aimes = array_filter($affArt, fn($s, $a) => $s > 0.08 && !isset($rejets['artist'][$a]) && isset($noms[$a]),
             ARRAY_FILTER_USE_BOTH);
@@ -172,23 +284,54 @@ class GoutsRayons
         }
         uasort($gros, fn($x, $y) => $poidsGroupe($y) <=> $poidsGroupe($x));
         $gros = array_slice($gros, 0, 6, true);
+        // Le Québec et la France ne partagent plus un mix : la provenance
+        // enregistrée tranche là où Last.fm les rapproche (même langue).
+        [$gros, $imposee] = self::separerParOrigine($gros, $ctx['origines'], $voisins);
+        $gros = array_slice($gros, 0, 7, true);
 
-        $cles = [];
-        foreach ($noms as $id => $nom) $cles[$id] = Gouts::cle($nom);
-        $tags = Gouts::tagsDe($db, array_values($cles));
+        $cles = $ctx['cles'];
+        $tags = $ctx['tags'];
         $dejaNommes = [];
         $mixes = [];
-        foreach ($gros as $membres) {
+        $membresDesMix = [];
+        foreach ($gros as $l => $membres) {
+            $membres = array_values(array_filter($membres, fn($a) => isset($aimes[$a])));
+            if ($membres === []) continue;
             usort($membres, fn($x, $y) => $aimes[$y] <=> $aimes[$x]);
-            $titres = self::remplirMix($db, $user, $membres, $affTit, $voisins, $rejets, 45);
+            $origine = $imposee[$l] ?? null;
+            $tag = self::tagDuGroupe($membres, $aimes, $cles, $tags, $dejaNommes, $origine);
+            // Un mix qui porte le nom d'un lieu (« Québécois », « Chanson
+            // française ») ne garde que les artistes de ce lieu.
+            if ($origine === null && $tag !== null && ($o = self::origineDuTag($tag)) !== null) {
+                $restent = array_values(array_filter($membres, fn($a) => ($ctx['origines'][$a] ?? $o) === $o));
+                if (count($restent) >= 2) {
+                    $membres = $restent;
+                    $origine = $o;
+                } else {
+                    $tag = self::tagDuGroupe($membres, $aimes, $cles, $tags, $dejaNommes, null, true);
+                }
+            }
+            $titres = self::remplirMix($db, $user, $membres, $affTit, $voisins, $rejets, 45,
+                ['deja' => $ctx['deja'], 'origines' => $ctx['origines'], 'origine' => $origine]);
             if (count($titres) < 12) continue;
-            $tag = self::tagDuGroupe($membres, $aimes, $cles, $tags, $dejaNommes);
             $dejaNommes[] = $tag;
+            $membresDesMix[] = $membres;
+            // Coupé en deux par origine : le lieu nomme le mix (« Mix Québec »,
+            // « Mix France »), sauf si l'étiquette le dit déjà (« Rock québécois »).
+            if (isset($imposee[$l]) && ($tag === null || self::origineDuTag($tag) !== $origine)) {
+                $nom = 'Mix ' . $origine;
+            } else {
+                $nom = $tag !== null ? 'Mix ' . self::joli($tag) : ($origine !== null ? 'Mix ' . $origine : 'Mix ' . $noms[$membres[0]]);
+            }
             $mixes[] = [
-                'titre' => $tag !== null ? 'Mix ' . self::joli($tag) : 'Mix ' . $noms[$membres[0]],
+                'titre' => $nom,
                 'sous_titre' => self::listeNoms(array_map(fn($a) => $noms[$a], array_slice($membres, 0, 3)), count($membres) > 3),
-                'contenu' => ['titres' => $titres, 'artistes' => array_slice($membres, 0, 8), 'tag' => $tag],
+                'contenu' => ['titres' => $titres, 'artistes' => array_slice($membres, 0, 8), 'tag' => $tag]
+                             + ($origine !== null ? ['origine' => $origine] : []),
             ];
+        }
+        foreach (self::mixesDeStyle($db, $user, $affArt, $affTit, $voisins, $rejets, $noms, $ctx, $dejaNommes, $membresDesMix) as $m) {
+            $mixes[] = $m;
         }
         // Un nom en double (deux groupes de la même étiquette) : on numérote.
         foreach ($mixes as $i => $m) $mixes[$i]['contenu']['numero'] = $i + 1;
@@ -196,47 +339,131 @@ class GoutsRayons
     }
 
     /**
-     * Les titres d'un mix : ~65 % de titres aimés de ses artistes, le reste à
-     * redécouvrir chez eux ou chez leurs voisins, ordonnés sans deux fois le
-     * même artiste de suite.
+     * Les mix de style : pour les étiquettes qu'on écoute le plus (« ska »,
+     * « skate punk »…), TOUS les artistes de la bibliothèque qui la portent,
+     * même jamais écoutés — trois titres chacun au plus. C'est là que la
+     * bibliothèque se révèle, au lieu des vingt mêmes titres aimés.
+     */
+    private static function mixesDeStyle(PDO $db, string $user, array $affArt, array $affTit, array $voisins, array $rejets,
+                                         array $noms, array $ctx, array &$dejaNommes, array $membresDesMix): array
+    {
+        $q = $db->prepare("SELECT cle FROM gouts_profil WHERE user = ? AND type = 'tag' AND score > 0 ORDER BY score DESC LIMIT 25");
+        $q->execute([$user]);
+        $out = [];
+        foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $tag) {
+            if (count($out) >= 3) break;
+            $tag = (string)$tag;
+            if (in_array($tag, self::TAGS_LARGES, true) || in_array($tag, $dejaNommes, true)) continue;
+            if (preg_match('/^\d{2,4}s$/', $tag) || self::origineDuTag($tag) !== null) continue;
+            $membres = [];
+            foreach ($ctx['cles'] as $a => $cle) {
+                if (($ctx['tags'][$cle][$tag] ?? 0) < 0.25 || isset($rejets['artist'][$a])) continue;
+                if (($affArt[$a] ?? 0) < -0.2) continue;
+                $membres[$a] = ($affArt[$a] ?? 0) + mt_rand() / mt_getrandmax() * 0.5;
+            }
+            if (count($membres) < 5) continue;
+            arsort($membres);
+            $membres = array_slice(array_keys($membres), 0, 40);
+            // Presque les mêmes artistes qu'un mix déjà là : rien de neuf.
+            foreach ($membresDesMix as $autres) {
+                if (count(array_intersect($membres, $autres)) >= 0.7 * count($membres)) continue 2;
+            }
+            $titres = self::remplirMix($db, $user, $membres, $affTit, $voisins, $rejets, 45,
+                ['deja' => $ctx['deja'], 'proches' => false, 'partConnus' => 0.35]);
+            if (count($titres) < 12) continue;
+            $dejaNommes[] = $tag;
+            $out[] = [
+                'titre' => 'Mix ' . self::joli($tag),
+                'sous_titre' => self::listeNoms(array_map(fn($a) => $noms[$a], array_slice($membres, 0, 3)), count($membres) > 3),
+                'contenu' => ['titres' => $titres, 'artistes' => array_slice($membres, 0, 8), 'tag' => $tag, 'style' => true],
+            ];
+        }
+        return $out;
+    }
+
+    /**
+     * Les titres d'un mix, façon « Daily Mix » :
+     *  - environ 45 % de titres aimés, mais ceux entendus ces trois dernières
+     *    semaines ou déjà dans le mix d'hier reculent : on tourne ;
+     *  - le reste à redécouvrir (peu ou jamais écoutés) chez ces artistes ou
+     *    leurs voisins ;
+     *  - trois titres par artiste au plus, pour aller chercher toute la
+     *    bibliothèque plutôt que les cinq favoris du même groupe.
+     *
+     * Options : deja (id => true), origines (artiste => origine) + origine
+     * (seuls les voisins de ce lieu), exclus (artiste => true), parArtiste,
+     * partConnus, proches (false : rien que les membres).
      */
     private static function remplirMix(PDO $db, string $user, array $membres, array $affTit, array $voisins,
-                                       array $rejets, int $n): array
+                                       array $rejets, int $n, array $o = []): array
     {
+        $deja = $o['deja'] ?? [];
+        $origines = $o['origines'] ?? [];
+        $origine = $o['origine'] ?? null;
+        $exclus = $o['exclus'] ?? [];
+        $cap = $o['parArtiste'] ?? 3;
+        $membres = array_values(array_filter($membres, fn($a) => !isset($exclus[$a])));
         $titres = GoutsRadio::titresDe($db, $user, $membres);
         $proches = [];
-        foreach ($membres as $a) foreach ($voisins[$a] ?? [] as $v => $s) {
-            if (!in_array($v, $membres, true)) $proches[$v] = max($proches[$v] ?? 0, $s);
+        if ($o['proches'] ?? true) {
+            foreach ($membres as $a) foreach ($voisins[$a] ?? [] as $v => $s) {
+                if (in_array($v, $membres, true) || isset($exclus[$v])) continue;
+                if ($origine !== null && ($origines[$v] ?? null) !== $origine) continue;
+                $proches[$v] = max($proches[$v] ?? 0, $s);
+            }
+            arsort($proches);
+            $proches = array_slice($proches, 0, 12, true);
         }
-        arsort($proches);
-        $proches = array_slice($proches, 0, 12, true);
         $titresProches = GoutsRadio::titresDe($db, $user, array_keys($proches));
-        $recent = time() - 2 * 86400;
+        $maintenant = time();
 
         $connus = [];
         $neufs = [];
         foreach ([[$titres, 1.0], [$titresProches, 0.6]] as [$liste, $facteur]) {
             foreach ($liste as $t) {
                 $id = $t['id'];
-                if (isset($rejets['song'][$id]) || isset($rejets['artist'][$t['artiste']])) continue;
+                if (isset($rejets['song'][$id]) || isset($rejets['artist'][$t['artiste']]) || isset($exclus[$t['artiste']])) continue;
                 if ($t['duree'] > 0 && $t['duree'] < 60) continue;
                 $at = $affTit[$id] ?? null;
                 if ($at && $at['sauts'] > $at['finis']) continue;
-                $bruit = mt_rand() / mt_getrandmax() * 0.35;
+                $bruit = mt_rand() / mt_getrandmax() * 0.5;
+                $recul = isset($deja[$id]) ? 0.35 : 0.0;
                 if ($at && $at['score'] > 0.15) {
-                    if ($at['dernier'] > $recent) $bruit -= 0.3; // entendu avant-hier : plus loin dans la liste
-                    $connus[] = $t + ['s' => $at['score'] * $facteur + $bruit];
-                } elseif (!$at) {
-                    $neufs[] = $t + ['s' => $facteur * (($proches[$t['artiste']] ?? 1)) + $bruit];
+                    // Entendu il y a moins de trois semaines : il recule, d'autant
+                    // plus que c'est récent.
+                    $jours = $at['dernier'] ? ($maintenant - $at['dernier']) / 86400 : 999;
+                    if ($jours < 21) $recul += 0.8 * (1 - $jours / 21);
+                    $connus[] = $t + ['s' => $at['score'] * $facteur + $bruit - $recul];
+                } else {
+                    $neufs[] = $t + ['s' => $facteur * ($proches[$t['artiste']] ?? 1) + $bruit - $recul];
                 }
             }
         }
         usort($connus, fn($x, $y) => $y['s'] <=> $x['s']);
         usort($neufs, fn($x, $y) => $y['s'] <=> $x['s']);
-        $nConnus = min(count($connus), (int)round($n * 0.65));
-        $choix = array_merge(array_slice($connus, 0, $nConnus), array_slice($neufs, 0, $n - $nConnus));
-        if (count($choix) < $n) $choix = array_merge($choix, array_slice($connus, $nConnus, $n - count($choix)));
-        return self::sansRepetition($choix, 3);
+
+        $pris = [];
+        $parArtiste = [];
+        $prendre = function (array $liste, int $jusqua, int $cap) use (&$pris, &$parArtiste) {
+            foreach ($liste as $t) {
+                if (count($pris) >= $jusqua) return;
+                if (isset($pris[$t['id']]) || ($parArtiste[$t['artiste']] ?? 0) >= $cap) continue;
+                $pris[$t['id']] = $t;
+                $parArtiste[$t['artiste']] = ($parArtiste[$t['artiste']] ?? 0) + 1;
+            }
+        };
+        $prendre($connus, (int)round($n * ($o['partConnus'] ?? 0.45)), $cap);
+        $prendre($neufs, $n, $cap);
+        $prendre($connus, $n, $cap);
+        if (count($pris) < 15) {
+            // Peu d'artistes : on desserre, plutôt qu'un mix trop court.
+            $nArt = count(array_unique(array_column(array_merge($connus, $neufs), 'artiste')));
+            $cap = max($cap + 1, (int)ceil(25 / max(1, $nArt)));
+            $prendre($connus, (int)round($n * 0.5), $cap);
+            $prendre($neufs, $n, $cap);
+            $prendre($connus, $n, $cap);
+        }
+        return self::sansRepetition(array_values($pris), 3);
     }
 
     /**
@@ -271,7 +498,13 @@ class GoutsRayons
         return array_map(fn($t) => array_diff_key($t, ['a' => 1]), $out);
     }
 
-    private static function tagDuGroupe(array $membres, array $aimes, array $cles, array $tags, array $deja): ?string
+    /**
+     * @param ?string $origine le lieu imposé au mix : une étiquette d'un AUTRE
+     *                lieu (« chanson francaise » pour un mix du Québec) ne le nomme pas.
+     * @param bool    $sansLieu aucune étiquette de lieu du tout.
+     */
+    private static function tagDuGroupe(array $membres, array $aimes, array $cles, array $tags, array $deja,
+                                        ?string $origine = null, bool $sansLieu = false): ?string
     {
         $score = [];
         foreach ($membres as $a) {
@@ -279,7 +512,9 @@ class GoutsRayons
         }
         arsort($score);
         foreach ($score as $t => $_) {
+            $t = (string)$t;
             if (in_array($t, self::TAGS_LARGES, true) || in_array($t, $deja, true)) continue;
+            if (($lieu = self::origineDuTag($t)) !== null && ($sansLieu || ($origine !== null && $lieu !== $origine))) continue;
             if (preg_match('/^\d{2,4}s$/', $t)) continue; // « 90s » : une époque, pas un style
             return $t;
         }
@@ -401,7 +636,8 @@ class GoutsRayons
 
     // ── Le mix du moment ────────────────────────────────────────────────
 
-    private static function moment(PDO $db, string $user, string $cle, array $affTit, array $voisins, array $rejets, array $noms): ?array
+    private static function moment(PDO $db, string $user, string $cle, array $affArt, array $affTit, array $voisins,
+                                   array $rejets, array $noms, array $ctx): ?array
     {
         [$de, $a] = self::MOMENTS[$cle];
         $local = 'HOUR(ph.played_at + INTERVAL ' . Gouts::decalage($db, $user) . ' MINUTE)';
@@ -417,7 +653,27 @@ class GoutsRayons
         $total = array_sum(array_map(fn($r) => max(0, (float)$r['s']), $rows));
         if ($total < 20 || count($rows) < 3) return null; // pas assez d'écoutes à cette heure-là
         $membres = array_map(fn($r) => (int)$r['artiste'], array_filter($rows, fn($r) => (float)$r['s'] > 0));
-        $titres = self::remplirMix($db, $user, $membres, $affTit, $voisins, $rejets, 40);
+        $o = ['deja' => $ctx['deja']];
+        $titres = [];
+        if ($cle === 'matin') {
+            // Le matin, en douceur : ni métal, ni hardcore, ni punk — même si
+            // on en écoute à cette heure-là. Il reste ce qu'on écoute le matin
+            // de plus doux, complété par les artistes doux qu'on aime.
+            $doux = array_values(array_filter($membres, fn($a) => !isset($ctx['intenses'][$a])));
+            if (count($doux) < 6) {
+                $aimes = $affArt;
+                arsort($aimes);
+                foreach ($aimes as $a => $s) {
+                    if (count($doux) >= 8 || $s <= 0.08) break;
+                    if (!isset($ctx['intenses'][$a]) && isset($noms[$a]) && !isset($rejets['artist'][$a]) && !in_array($a, $doux, true)) $doux[] = $a;
+                }
+            }
+            if (count($doux) >= 3) {
+                $titres = self::remplirMix($db, $user, $doux, $affTit, $voisins, $rejets, 40, $o + ['exclus' => $ctx['intenses']]);
+                if (count($titres) >= 12) $membres = $doux;
+            }
+        }
+        if (count($titres) < 12) $titres = self::remplirMix($db, $user, $membres, $affTit, $voisins, $rejets, 40, $o);
         if (count($titres) < 12) return null;
         return ['sous_titre' => self::listeNoms(array_map(fn($a) => $noms[$a] ?? '', array_slice($membres, 0, 3)), count($membres) > 3),
                 'contenu' => ['titres' => $titres]];
@@ -542,7 +798,7 @@ class GoutsRayons
         foreach ($rayons as $i => $r) {
             if ($r['type'] === 'mix') {
                 $mix[] = ['i' => $i, 'artistes' => array_map(fn($a) => $noms[$a] ?? '', $r['contenu']['artistes']),
-                          'etiquette' => $r['contenu']['tag'] ?? null];
+                          'etiquette' => $r['contenu']['tag'] ?? null, 'origine' => $r['contenu']['origine'] ?? null];
             }
             if ($r['type'] === 'ailleurs') {
                 foreach ($r['contenu']['artistes'] as $j => $a) $ailleurs[] = ['j' => $j, 'nom' => $a['nom'], 'parce' => $a['parce'], 'tags' => $a['tags']];
@@ -556,6 +812,7 @@ class GoutsRayons
             "Tu es le programmateur musical d'une app d'écoute québécoise. Tu écris en français du Québec, court, chaleureux, sans cliché marketing.",
             json_encode([
                 'demande' => "1) Pour chaque mix, un nom de 2 à 4 mots qui évoque son ambiance (pas le mot « mix »). " .
+                             "Si « origine » est donnée, le nom peut l'évoquer mais n'évoque jamais un autre lieu. " .
                              "2) Pour chaque artiste d'ailleurs, une phrase de 12 mots au plus qui dit pourquoi il plaira, à partir de « parce » et « tags ». " .
                              "3) Un portrait de l'auditeur en 2 phrases, au tutoiement. " .
                              "Format : {\"mix\":[{\"i\":0,\"nom\":\"…\"}],\"ailleurs\":[{\"j\":0,\"phrase\":\"…\"}],\"portrait\":\"…\"}",
