@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../api/playlist_repository.dart';
+import '../state/offline_playlists.dart';
 import '../state/playlists.dart';
 import '../state/app_update.dart';
 import '../state/background_playback.dart';
@@ -50,6 +51,8 @@ class _ShellScreenState extends ConsumerState<ShellScreen> {
   Widget build(BuildContext context) {
     // Keep the audio handler's repository bound to the current auth state.
     ref.watch(audioHandlerBinderProvider);
+    // Les playlists gardées sur le téléphone se mettent à jour d'elles-mêmes.
+    ref.watch(offlineAutoSyncProvider);
     // Widget d'écran d'accueil synchronisé avec la lecture.
     ref.watch(homeWidgetSyncProvider);
     // Position d'écoute des podcasts retenue, écran ouvert ou non (idée #112).

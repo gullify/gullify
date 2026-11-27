@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../state/offline.dart';
+import '../state/offline_playlists.dart';
 import '../state/player.dart';
 import '../widgets/play_pair.dart';
 import '../widgets/song_tile.dart';
@@ -43,6 +44,11 @@ class DownloadsScreen extends ConsumerWidget {
                   ),
                 );
                 if (ok == true) {
+                  // Les playlists suivies ne doivent pas se retélécharger
+                  // toutes seules : on les oublie avant de tout effacer.
+                  await ref
+                      .read(offlinePlaylistsProvider.notifier)
+                      .toutOublier();
                   await ref.read(offlineProvider.notifier).clear();
                 }
               },

@@ -115,3 +115,21 @@ administrateur. GulliFY n'a pas de « données précieuses orphelines » : rien 
 - `_playPourToi` : trois essais (`rayonReessai`). Cache oublié à la déconnexion (jeton parti, PAS sur
   `needsLogin` avec jeton = hors réseau) et au changement serveur ↔ dossier local.
 - Essais : `app/test/aa_menu_garde_test.dart`.
+
+## Playlists gardées sur le téléphone (app 3.102.0)
+- `state/offline.dart` : chaque titre téléchargé porte ses RAISONS (`OfflineSong.sources` : `manual` ou
+  `pl:<id>`) ; il ne quitte le téléphone que quand plus aucune ne le retient (`release`). Un index d'avant =
+  tout `manual`. `_commit` pose l'état AVANT d'écrire le fichier (sinon deux téléchargements voisins se
+  perdent une raison) ; `offlineDirProvider` / `offlineFetcherProvider` se remplacent dans les essais.
+- `state/offline_playlists.dart` (`offlinePlaylistsProvider`, fichier `offline/playlists.json`) : la liste
+  ordonnée de chaque playlist suivie + `suivre` / `oublier` / `serveurDit` / `toutMettreAJour` / `completer`.
+  Ajouts auto SEULEMENT sur Wi-Fi ou câble (`OfflineNetwork`, connectivity_plus) ; la liste, elle, se met à
+  jour toujours. `offlineAutoSyncProvider` (watché dans `shell_screen`) : à l'ouverture et à chaque
+  changement de réseau. Playlist supprimée ailleurs (`not_found`) → plus suivie.
+- `playlistSongsProvider` / `playlistsProvider` : sans réseau, la copie gardée ; une playlist supprimée
+  (404) ou une session perdue ne passe PAS par la copie.
+- Écran : bouton à 3 états (pas gardée / incomplète / complète) + ligne d'état (`playlist_screen.dart`).
+- Choix : un titre retiré de la playlist est supprimé ; « Tout supprimer » (Téléchargements) oublie aussi les
+  playlists ; supprimer UN titre depuis Téléchargements ne le retire pas de la playlist (il redescend au
+  prochain passage sur Wi-Fi). Pas de mise à jour app fermée (il faudrait WorkManager).
+- Essais : `app/test/offline_playlists_test.dart` (20), `app/test/playlist_telecharger_test.dart` (2).

@@ -8,6 +8,11 @@ class ReleaseNote {
 }
 
 const kChangelog = <ReleaseNote>[
+  ReleaseNote('3.102.0', [
+    'Playlists : un bouton « Télécharger » à côté de la lecture aléatoire garde la playlist sur le téléphone pour l\'écouter sans réseau. Les titres que tu y ajoutes ensuite se téléchargent aussi, seuls, quand tu es sur le Wi-Fi (à l\'ouverture de l\'app, de la playlist, et au retour du Wi-Fi) ; ceux que tu en retires s\'en vont, sauf si un autre téléchargement les garde.',
+    'La playlist gardée s\'ouvre sans réseau, dans son ordre, et reste dans la liste des playlists de la bibliothèque. Une ligne dit où en est le téléchargement, et un titre qui échoue n\'arrête pas les autres.',
+    'Téléchargements : « Tout supprimer » ne fait plus redescendre les playlists gardées ; un titre demandé en même temps à la main et par une playlist ne se télécharge qu\'une fois.',
+  ]),
   ReleaseNote('3.101.0', [
     'Android Auto : une coupure de réseau (tunnel, coin de rang) ne vide plus le menu. La voiture garde le dernier accueil qui a marché — tes mix « Pour toi » compris — et chaque écran déjà ouvert, avec un bouton « Actualiser » en haut ; tout se recharge seul au retour du signal.',
     'Android Auto : « Pour toi » ne disparaît plus de l\'accueil quand le serveur tarde une fois ; les mix d\'avant restent et se mettent à jour d\'eux-mêmes. L\'accueil est aussi gardé sur le téléphone : relancée sans réseau, l\'app le retrouve entier.',
