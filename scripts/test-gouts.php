@@ -421,6 +421,27 @@ if ($mixSka) {
 }
 ok($vieux > $frais, "titres entendus hier : reculent ($frais) devant ceux d'il y a deux mois ($vieux)");
 
+// Ska1, entendu 16 fois hier : fatigué, il laisse la place aux autres
+// artistes — deux titres sur toute la nuit (trois quand un mix trop court se
+// desserre, comme ici avec six artistes), et pas en tête du sous-titre.
+$pire = 0;
+$enTete = 0;
+for ($essai = 0; $essai < 4; $essai++) {
+    GoutsRayons::construire($db, $U, false);
+    $q = $db->prepare("SELECT sous_titre, contenu FROM gouts_rayons WHERE user = ? AND type IN ('mix', 'moment')");
+    $q->execute([$U]);
+    $nuit = 0;
+    foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $c = json_decode($r['contenu'], true);
+        $inf = GoutsRadio::infosTitres($db, $U, array_column($c['titres'], 'id'));
+        $nuit += count(array_filter($inf, fn($i) => $i['artiste'] === $ska[1]['id']));
+        if (($c['tag'] ?? null) === 'ska' && str_starts_with((string)$r['sous_titre'], 'EssaiGouts Ska1')) $enTete++;
+    }
+    $pire = max($pire, $nuit);
+}
+ok($pire <= 3, "artiste fatigué : $pire titre(s) au plus sur la nuit, tous mix confondus");
+ok($enTete === 0, 'artiste fatigué : pas en tête du sous-titre');
+
 // Origine : A, B, D du Québec, C de France, et le groupe A-D étiqueté « quebecois ».
 $db->prepare('UPDATE artists SET origine = ? WHERE id IN (?, ?, ?)')->execute(['Québec', $artistes['A'], $artistes['B'], $artistes['D']]);
 $db->prepare('UPDATE artists SET origine = ? WHERE id = ?')->execute(['France', $artistes['C']]);

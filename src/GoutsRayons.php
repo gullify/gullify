@@ -59,6 +59,10 @@ class GoutsRayons
         // Ce qui est dans les mix d'hier recule : un mix se renouvelle chaque
         // nuit au lieu de resservir les mêmes favoris.
         $ctx = ['deja' => self::titresDejaProposes($db, $user)] + self::profilArtistes($db, $user, $noms);
+        // Les artistes qu'on vient d'entendre beaucoup (ou servis hier) se
+        // reposent : un mix tourne aussi sur ses ARTISTES, pas seulement ses titres.
+        $ctx['fatigue'] = self::fatigue($db, $user, $ctx['deja']);
+        $ctx['servis'] = []; // artiste => titres déjà placés cette nuit, tous mix confondus
 
         foreach (self::mixes($db, $user, $affArt, $affTit, $voisins, $rejets, $noms, $ctx) as $i => $m) {
             $rayons[] = ['type' => 'mix', 'rang' => $i] + $m;
@@ -273,7 +277,7 @@ class GoutsRayons
 
     // ── Les mix quotidiens ──────────────────────────────────────────────
 
-    private static function mixes(PDO $db, string $user, array $affArt, array $affTit, array $voisins, array $rejets, array $noms, array $ctx): array
+    private static function mixes(PDO $db, string $user, array $affArt, array $affTit, array $voisins, array $rejets, array $noms, array &$ctx): array
     {
         $aimes = array_filter($affArt, fn($s, $a) => $s > 0.08 && !isset($rejets['artist'][$a]) && isset($noms[$a]),
             ARRAY_FILTER_USE_BOTH);
@@ -352,11 +356,14 @@ class GoutsRayons
                     $tag = self::tagDuGroupe($membres, $aimes, $cles, $tags, $dejaNommes, null, true);
                 }
             }
+            $avant = $ctx['servis'];
             $titres = self::remplirMix($db, $user, $membres, $affTit, $voisins, $rejets, 45,
-                ['deja' => $ctx['deja'], 'origines' => $ctx['origines'], 'origine' => $origine]);
-            if (count($titres) < 12) continue;
+                ['deja' => $ctx['deja'], 'origines' => $ctx['origines'], 'origine' => $origine,
+                 'fatigue' => $ctx['fatigue']], $ctx['servis']);
+            if (count($titres) < 12) { $ctx['servis'] = $avant; continue; }
             $dejaNommes[] = $tag;
             $membresDesMix[] = $membres;
+            $membres = self::vedettes($membres, $avant, $ctx);
             // Coupé par scène : le lieu est dans le nom (« Mix Punk rock · Québec »),
             // sauf si l'étiquette le dit déjà (« Mix Chanson française »).
             if (isset($imposee[$l]) && ($tag === null || in_array($tag, self::TAGS_LANGUE, true))) {
@@ -388,7 +395,7 @@ class GoutsRayons
      * bibliothèque se révèle, au lieu des vingt mêmes titres aimés.
      */
     private static function mixesDeStyle(PDO $db, string $user, array $affArt, array $affTit, array $voisins, array $rejets,
-                                         array $noms, array $ctx, array &$dejaNommes, array $membresDesMix): array
+                                         array $noms, array &$ctx, array &$dejaNommes, array $membresDesMix): array
     {
         $q = $db->prepare("SELECT cle FROM gouts_profil WHERE user = ? AND type = 'tag' AND score > 0 ORDER BY score DESC LIMIT 25");
         $q->execute([$user]);
@@ -414,10 +421,12 @@ class GoutsRayons
             foreach ($membresDesMix as $autres) {
                 if (count(array_intersect($membres, $autres)) >= 0.7 * count($membres)) continue 2;
             }
+            $avant = $ctx['servis'];
             $titres = self::remplirMix($db, $user, $membres, $affTit, $voisins, $rejets, 45,
-                ['deja' => $ctx['deja'], 'proches' => false, 'partConnus' => 0.35]);
-            if (count($titres) < 12) continue;
+                ['deja' => $ctx['deja'], 'proches' => false, 'partConnus' => 0.35, 'fatigue' => $ctx['fatigue']], $ctx['servis']);
+            if (count($titres) < 12) { $ctx['servis'] = $avant; continue; }
             $dejaNommes[] = $tag;
+            $membres = self::vedettes($membres, $avant, $ctx);
             $out[] = [
                 'titre' => 'Mix ' . self::joli($tag),
                 'sous_titre' => self::listeNoms(array_map(fn($a) => $noms[$a], array_slice($membres, 0, 3)), count($membres) > 3),
@@ -438,11 +447,18 @@ class GoutsRayons
      *
      * Options : deja (id => true), origines (artiste => origine) + origine
      * (seuls les voisins de ce lieu), exclus (artiste => true), parArtiste,
-     * partConnus, proches (false : rien que les membres).
+     * partConnus, proches (false : rien que les membres), fatigue (artiste =>
+     * 0..1, voir fatigue()).
+     *
+     * $servis (artiste => titres déjà placés cette nuit) : un artiste ne
+     * remplit pas tous les mix de la nuit — 6 titres au plus en tout, 4 s'il
+     * est un peu fatigué, 2 s'il l'est beaucoup. Mis à jour.
      */
     private static function remplirMix(PDO $db, string $user, array $membres, array $affTit, array $voisins,
-                                       array $rejets, int $n, array $o = []): array
+                                       array $rejets, int $n, array $o = [], ?array &$servis = null): array
     {
+        $servis ??= [];
+        $fatigue = $o['fatigue'] ?? [];
         $deja = $o['deja'] ?? [];
         $origines = $o['origines'] ?? [];
         $origine = $o['origine'] ?? null;
@@ -473,7 +489,7 @@ class GoutsRayons
                 $at = $affTit[$id] ?? null;
                 if ($at && $at['sauts'] > $at['finis']) continue;
                 $bruit = mt_rand() / mt_getrandmax() * 0.5;
-                $recul = isset($deja[$id]) ? 0.35 : 0.0;
+                $recul = (isset($deja[$id]) ? 0.35 : 0.0) + 0.6 * ($fatigue[$t['artiste']] ?? 0);
                 if ($at && $at['score'] > 0.15) {
                     // Entendu il y a moins de trois semaines : il recule, d'autant
                     // plus que c'est récent.
@@ -490,10 +506,20 @@ class GoutsRayons
 
         $pris = [];
         $parArtiste = [];
-        $prendre = function (array $liste, int $jusqua, int $cap) use (&$pris, &$parArtiste) {
+        // Plafond d'un artiste : dans ce mix (3, 2 ou 1 selon sa fatigue) et
+        // sur la nuit ($servis) ; $large : on desserre pour ne pas finir court.
+        $plafond = function (int $a, int $cap, bool $large) use ($fatigue, &$servis): int {
+            $f = $fatigue[$a] ?? 0;
+            $ici = $f >= 0.6 ? 1 : ($f >= 0.3 ? 2 : 3);
+            $nuit = ($f >= 0.6 ? 2 : ($f >= 0.3 ? 4 : 6)) - ($servis[$a] ?? 0);
+            // Desserré, un artiste frais prend ce qu'il faut ; un fatigué, un titre de plus.
+            if ($large) return $f < 0.3 ? $cap : max(0, min($cap, $ici + 1, $nuit + 1));
+            return max(0, min($cap, $ici, $nuit));
+        };
+        $prendre = function (array $liste, int $jusqua, int $cap, bool $large = false) use (&$pris, &$parArtiste, $plafond) {
             foreach ($liste as $t) {
                 if (count($pris) >= $jusqua) return;
-                if (isset($pris[$t['id']]) || ($parArtiste[$t['artiste']] ?? 0) >= $cap) continue;
+                if (isset($pris[$t['id']]) || ($parArtiste[$t['artiste']] ?? 0) >= $plafond($t['artiste'], $cap, $large)) continue;
                 $pris[$t['id']] = $t;
                 $parArtiste[$t['artiste']] = ($parArtiste[$t['artiste']] ?? 0) + 1;
             }
@@ -505,11 +531,62 @@ class GoutsRayons
             // Peu d'artistes : on desserre, plutôt qu'un mix trop court.
             $nArt = count(array_unique(array_column(array_merge($connus, $neufs), 'artiste')));
             $cap = max($cap + 1, (int)ceil(25 / max(1, $nArt)));
-            $prendre($connus, (int)round($n * 0.5), $cap);
-            $prendre($neufs, $n, $cap);
-            $prendre($connus, $n, $cap);
+            $prendre($connus, (int)round($n * 0.5), $cap, true);
+            $prendre($neufs, $n, $cap, true);
+            $prendre($connus, $n, $cap, true);
         }
+        foreach ($parArtiste as $a => $k) $servis[$a] = ($servis[$a] ?? 0) + $k;
         return self::sansRepetition(array_values($pris), 3);
+    }
+
+    /**
+     * Fatigue de chaque artiste, 0..1 : ses écoutes des dix derniers jours
+     * (les plus récentes pèsent plus) et ses titres dans les mix d'hier. Huit
+     * écoutes « pleines » = fatigué : après une longue route sur Plume, Plume
+     * se repose quelques jours et laisse la place au reste de la bibliothèque.
+     */
+    private static function fatigue(PDO $db, string $user, array $deja): array
+    {
+        $poids = [];
+        try {
+            $q = $db->prepare("
+                SELECT " . Gouts::SQL_INTERPRETE . " AS artiste,
+                       SUM(GREATEST(0, 1 - TIMESTAMPDIFF(HOUR, ph.played_at, NOW()) / 240)) w
+                  FROM play_history ph JOIN songs s ON s.id = ph.song_id
+                  JOIN albums al ON al.id = s.album_id JOIN artists a ON a.id = al.artist_id
+                 WHERE ph.user = ? AND a.user = ? AND ph.played_at > NOW() - INTERVAL 10 DAY
+                   AND (ph.completed = 1 OR ph.play_duration >= 30)
+                 GROUP BY artiste HAVING artiste IS NOT NULL");
+            $q->execute([$user, $user]);
+            foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) $poids[(int)$r['artiste']] = (float)$r['w'];
+        } catch (PDOException $e) {
+            // Pas d'historique lisible : personne n'est fatigué.
+        }
+        foreach (GoutsRadio::infosTitres($db, $user, array_keys($deja)) as $i) {
+            if ($i['artiste'] !== null) $poids[$i['artiste']] = ($poids[$i['artiste']] ?? 0) + 0.5;
+        }
+        $out = [];
+        foreach ($poids as $a => $w) if ($w >= 1) $out[$a] = min(1.0, $w / 8);
+        return $out;
+    }
+
+    /**
+     * Les membres d'un mix dans l'ordre où on les montre (sous-titre, images) :
+     * d'abord ceux qui y ont des titres et qu'on a le moins entendus, pour que
+     * « Plume, Richard Desjardins et d'autres » ne soit pas écrit tous les jours.
+     */
+    private static function vedettes(array $membres, array $avant, array $ctx): array
+    {
+        $ici = [];
+        foreach ($membres as $a) $ici[$a] = ($ctx['servis'][$a] ?? 0) - ($avant[$a] ?? 0);
+        $rang = array_flip($membres);
+        usort($membres, function ($x, $y) use ($ici, $ctx, $rang) {
+            if (($ici[$x] > 0) !== ($ici[$y] > 0)) return $ici[$x] > 0 ? -1 : 1;
+            $fx = round($ctx['fatigue'][$x] ?? 0, 1);
+            $fy = round($ctx['fatigue'][$y] ?? 0, 1);
+            return $fx <=> $fy ?: $rang[$x] <=> $rang[$y];
+        });
+        return $membres;
     }
 
     /**
@@ -683,7 +760,7 @@ class GoutsRayons
     // ── Le mix du moment ────────────────────────────────────────────────
 
     private static function moment(PDO $db, string $user, string $cle, array $affArt, array $affTit, array $voisins,
-                                   array $rejets, array $noms, array $ctx): ?array
+                                   array $rejets, array $noms, array &$ctx): ?array
     {
         [$de, $a] = self::MOMENTS[$cle];
         $local = 'HOUR(ph.played_at + INTERVAL ' . Gouts::decalage($db, $user) . ' MINUTE)';
@@ -693,13 +770,18 @@ class GoutsRayons
               FROM play_history ph JOIN songs s ON s.id = ph.song_id
               JOIN albums al ON al.id = s.album_id JOIN artists a ON a.id = al.artist_id
              WHERE ph.user = ? AND a.user = ? AND ph.played_at > NOW() - INTERVAL 120 DAY AND $heure
-             GROUP BY artiste HAVING artiste IS NOT NULL ORDER BY s DESC LIMIT 12");
+             GROUP BY artiste HAVING artiste IS NOT NULL ORDER BY s DESC LIMIT 24");
         $q->execute([$user, $user]);
         $rows = $q->fetchAll(PDO::FETCH_ASSOC);
-        $total = array_sum(array_map(fn($r) => max(0, (float)$r['s']), $rows));
+        $total = array_sum(array_map(fn($r) => max(0, (float)$r['s']), array_slice($rows, 0, 12)));
         if ($total < 20 || count($rows) < 3) return null; // pas assez d'écoutes à cette heure-là
+        // Les 12 artistes de cette heure-là ; d'autres de la même heure en
+        // relève quand les premiers sont fatigués (une longue route sur trois).
         $membres = array_map(fn($r) => (int)$r['artiste'], array_filter($rows, fn($r) => (float)$r['s'] > 0));
-        $o = ['deja' => $ctx['deja']];
+        $frais = array_values(array_filter($membres, fn($a) => ($ctx['fatigue'][$a] ?? 0) < 0.6));
+        $membres = array_slice(array_values(array_unique(array_merge(array_slice($membres, 0, 12), array_slice($frais, 0, 12)))), 0, 24);
+        $o = ['deja' => $ctx['deja'], 'fatigue' => $ctx['fatigue']];
+        $avant = $ctx['servis'];
         $titres = [];
         if ($cle === 'matin') {
             // Le matin, en douceur : ni métal, ni hardcore, ni punk — même si
@@ -715,12 +797,17 @@ class GoutsRayons
                 }
             }
             if (count($doux) >= 3) {
-                $titres = self::remplirMix($db, $user, $doux, $affTit, $voisins, $rejets, 40, $o + ['exclus' => $ctx['intenses']]);
-                if (count($titres) >= 12) $membres = $doux;
+                $servis = $avant;
+                $titres = self::remplirMix($db, $user, $doux, $affTit, $voisins, $rejets, 40, $o + ['exclus' => $ctx['intenses']], $servis);
+                if (count($titres) >= 12) { $membres = $doux; $ctx['servis'] = $servis; }
             }
         }
-        if (count($titres) < 12) $titres = self::remplirMix($db, $user, $membres, $affTit, $voisins, $rejets, 40, $o);
-        if (count($titres) < 12) return null;
+        if (count($titres) < 12) {
+            $ctx['servis'] = $avant;
+            $titres = self::remplirMix($db, $user, $membres, $affTit, $voisins, $rejets, 40, $o, $ctx['servis']);
+        }
+        if (count($titres) < 12) { $ctx['servis'] = $avant; return null; }
+        $membres = self::vedettes($membres, $avant, $ctx);
         return ['sous_titre' => self::listeNoms(array_map(fn($a) => $noms[$a] ?? '', array_slice($membres, 0, 3)), count($membres) > 3),
                 'contenu' => ['titres' => $titres]];
     }

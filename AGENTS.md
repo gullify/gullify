@@ -103,6 +103,11 @@ administrateur. GulliFY n'a pas de « données précieuses orphelines » : rien 
   pas de lieu, pas « punk » si « punk rock » existe) portées (≥ 0,25) par ≥ 5 artistes de la bibliothèque, même jamais écoutés, sans voisins.
 - Mix du matin : sans artistes « intenses » (`GoutsRayons::intense` sur genres + étiquettes ≥ 0,4 :
   métal, hardcore, punk…) ; repli sur l'ancien mix si ça ne fait pas 12 titres.
+- Fatigue d'ARTISTE (serveur 1.25.0, `GoutsRayons::fatigue`, 0..1 : écoutes des 10 derniers jours pondérées + titres dans les mix
+  d'hier, 8 écoutes = 1) : −0,6 au score, 3/2/1 titre par mix, et plafond sur la NUIT tous mix confondus
+  (`$ctx['servis']` : 6/4/2). Un mix trop court se desserre (fatigué : +1). Mix du moment : 12 artistes de l'heure
+  + jusqu'à 12 autres non fatigués. Sous-titre/images (`vedettes`) : les moins entendus d'abord. Sur la copie de la
+  maison : 174 → 214 artistes sur 3 nuits, Plume 44 → 6 titres.
 - Essais : `scripts/test-gouts.php`, section « Mix variés ».
 
 ## Android Auto : le menu survit aux coupures (app 3.101.0)
