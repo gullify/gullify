@@ -4,11 +4,13 @@ import 'package:go_router/go_router.dart';
 
 import '../../models/album.dart';
 import '../../models/artist.dart';
+import '../../api/pour_toi_repository.dart';
 import '../../models/song.dart';
 import '../../state/discover.dart';
 import '../../state/favorites.dart';
 import '../../state/library.dart';
 import '../../state/player.dart';
+import '../../state/pour_toi.dart';
 import 'tv_kit.dart';
 import 'tv_shell.dart';
 
@@ -27,6 +29,13 @@ class TvHomePage extends ConsumerWidget {
     final popular = ref.watch(popularSongsProvider);
     final artists = ref.watch(artistsProvider);
     final favorites = ref.watch(allFavoritesProvider);
+    final pourToi = ref.watch(pourToiAccueilProvider);
+    final mixes = pourToi.hasError || !pourToi.hasValue
+        ? const <Rayon>[]
+        : [
+            for (final r in pourToi.value!.rayons)
+              if (r.type != 'ailleurs') r,
+          ];
 
     return ListView(
       padding: const EdgeInsets.only(
@@ -40,6 +49,12 @@ class TvHomePage extends ConsumerWidget {
         // L'artiste à découvrir passe avant les rangées : en bas de page il
         // fallait descendre à travers tout l'accueil pour le voir.
         const _Discovery(),
+        // Les mix « Pour toi » (tes goûts), comme sur le téléphone. Un serveur
+        // d'avant (sans Pour toi) n'en a pas : la rangée ne s'affiche pas.
+        if (mixes.isNotEmpty) ...[
+          _RayonShelf(rayons: mixes),
+          const SizedBox(height: 46),
+        ],
         if ((albums.value ?? const []).isNotEmpty)
           _AlbumShelf(label: 'Derniers ajouts', albums: albums.value!),
         if ((popular.value ?? const []).isNotEmpty) ...[
@@ -458,6 +473,84 @@ class _ArtistShelf extends StatelessWidget {
         },
         onPressed: () => context.push('/tv/artist/${top[i].id}'),
       ),
+    );
+  }
+}
+
+/// « Pour toi » : les mix de tes goûts, découvertes, en boucle… OK les lance
+/// en aléatoire, comme le bouton de lecture des vignettes du téléphone.
+class _RayonShelf extends ConsumerWidget {
+  const _RayonShelf({required this.rayons});
+
+  final List<Rayon> rayons;
+
+  static IconData _icon(String type) => switch (type) {
+    'decouvertes' => Icons.explore_rounded,
+    'boucle' => Icons.repeat_rounded,
+    'oubliees' => Icons.history_rounded,
+    'moment' => Icons.schedule_rounded,
+    _ => Icons.graphic_eq_rounded,
+  };
+
+  Future<void> _play(BuildContext context, WidgetRef ref, Rayon r) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    try {
+      final detail = await ref.read(rayonProvider(r.id).future);
+      if (detail.titres.isEmpty) return;
+      await ref
+          .read(playerActionsProvider)
+          .playRecos(melangerPourLancer(detail.titres));
+      if (context.mounted) context.push('/tv/playing');
+    } catch (e) {
+      messenger?.showSnackBar(SnackBar(content: Text('Échec : $e')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return TvShelf(
+      label: 'Pour toi',
+      itemCount: rayons.length,
+      itemBuilder: (context, i, onFocus) {
+        final r = rayons[i];
+        return TvCard(
+          title: r.titre,
+          subtitle: r.sousTitre,
+          icon: _icon(r.type),
+          artwork: _Mosaic(urls: r.apercu, icon: _icon(r.type)),
+          onFocusChange: (f) {
+            if (f) onFocus();
+          },
+          onPressed: () => _play(context, ref, r),
+        );
+      },
+    );
+  }
+}
+
+/// Quatre pochettes en carré (une seule s'il n'y en a pas quatre).
+class _Mosaic extends StatelessWidget {
+  const _Mosaic({required this.urls, required this.icon});
+
+  final List<String> urls;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    const size = 250.0;
+    if (urls.length < 4) {
+      return TvArtwork(
+        url: urls.isEmpty ? null : urls.first,
+        size: size,
+        borderRadius: 0,
+        icon: icon,
+      );
+    }
+    return Wrap(
+      children: [
+        for (final u in urls.take(4))
+          TvArtwork(url: u, size: size / 2, borderRadius: 0),
+      ],
     );
   }
 }

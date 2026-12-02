@@ -35,6 +35,8 @@ import 'package:gullify/state/bandcamp.dart';
 import 'package:gullify/models/game_track.dart';
 import 'package:gullify/screens/tv/tv_solo_game_screen.dart';
 import 'package:gullify/api/playlist_repository.dart';
+import 'package:gullify/api/pour_toi_repository.dart';
+import 'package:gullify/state/pour_toi.dart';
 import 'package:gullify/api/yt_downloads_repository.dart';
 import 'package:gullify/state/discover.dart';
 import 'package:gullify/state/favorites.dart';
@@ -112,7 +114,13 @@ const _stations = [
   RadioStation(id: 'r2', name: 'CKOI', streamUrl: 'http://x/2'),
 ];
 
-class _FakePlayerActions extends Fake implements PlayerActions {}
+class _FakePlayerActions extends Fake implements PlayerActions {
+  final lances = <List<RecoSong>>[];
+
+  @override
+  Future<void> playRecos(List<RecoSong> recos, {int startIndex = 0}) async =>
+      lances.add(recos);
+}
 
 /// Favoris figés : le vrai notifier interroge le serveur.
 class _FixedFavorites extends FavoriteIds {
@@ -330,6 +338,8 @@ Widget _wrap(
   String? query,
   Duration position = const Duration(seconds: 61),
   bool tv = true,
+  List<Rayon> rayons = const [],
+  PlayerActions? actions,
 }) => ProviderScope(
   overrides: [
     // Riverpod refuse deux fois le même provider : ou bien le jeu unique de
@@ -343,7 +353,17 @@ Widget _wrap(
       appUpdateProvider.overrideWith(() => _FixedUpdate(update)),
     tvDetectedProvider.overrideWithValue(tv),
     tvForceInitialProvider.overrideWithValue(TvForce.auto),
-    playerActionsProvider.overrideWithValue(_FakePlayerActions()),
+    playerActionsProvider.overrideWithValue(actions ?? _FakePlayerActions()),
+    pourToiAccueilProvider.overrideWith(
+      (ref) async => PourToiAccueil(rayons: rayons),
+    ),
+    for (final r in rayons)
+      rayonProvider(r.id).overrideWith(
+        (ref) async => RayonDetail(
+          rayon: r,
+          titres: [for (final s in _songs) RecoSong(song: s, origin: 'mix:1')],
+        ),
+      ),
     currentMediaItemProvider.overrideWith(
       (ref) => items ?? Stream<MediaItem?>.value(item),
     ),
@@ -814,6 +834,49 @@ void main() {
     });
   });
 
+  group('Pour toi sur la télé', () {
+    testWidgets('les mix de tes goûts ont leur rangée, et OK en lance un', (
+      tester,
+    ) async {
+      await _tvScreen(tester);
+      final actions = _FakePlayerActions();
+      await tester.pumpWidget(
+        _wrap(
+          const TvShell(),
+          actions: actions,
+          rayons: const [
+            Rayon(id: 1, type: 'mix', titre: 'Mix Québécois', numero: 1),
+            Rayon(id: 2, type: 'decouvertes', titre: 'Découvertes'),
+            Rayon(id: 3, type: 'ailleurs', titre: 'À découvrir ailleurs'),
+          ],
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.text('Pour toi'), findsOneWidget);
+      expect(find.text('Mix Québécois'), findsOneWidget);
+      // Les artistes d'ailleurs ne sont pas une liste à lancer.
+      expect(find.text('À découvrir ailleurs'), findsNothing);
+      // Avant les derniers ajouts : ce sont les listes faites pour soi.
+      expect(
+        tester.getTopLeft(find.text('Pour toi')).dy,
+        lessThan(tester.getTopLeft(find.text('Derniers ajouts')).dy),
+      );
+
+      await tester.tap(find.text('Mix Québécois'));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(actions.lances, hasLength(1));
+      expect(actions.lances.single, hasLength(_songs.length));
+    });
+
+    testWidgets('sans mix, pas de rangée', (tester) async {
+      await _tvScreen(tester);
+      await tester.pumpWidget(_wrap(const TvShell()));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Pour toi'), findsNothing);
+    });
+  });
+
   group('la fiche d\'un artiste', () {
     test('le nombre de titres vient de totalSongs, pas de la fiche', () {
       // Le serveur met le compte à côté de l'artiste (`totalSongs`) et non
@@ -1079,6 +1142,9 @@ void main() {
             popularSongsProvider.overrideWith((ref) async => <Song>[]),
             artistsProvider.overrideWith((ref) async => <Artist>[]),
             allFavoritesProvider.overrideWith((ref) async => <Song>[]),
+            pourToiAccueilProvider.overrideWith(
+              (ref) async => const PourToiAccueil(rayons: []),
+            ),
           ],
           child: MaterialApp(
             theme: gullifyThemeFor(GullifyAccent.indigo, dark: true),

@@ -8,6 +8,9 @@ class ReleaseNote {
 }
 
 const kChangelog = <ReleaseNote>[
+  ReleaseNote('3.103.0', [
+    'Télé : tes listes « Pour toi » (mix de tes goûts, découvertes, en boucle, perles oubliées, mix du moment) ont leur rangée sur l\'accueil, juste avant les derniers ajouts. OK en lance une, en aléatoire.',
+  ]),
   ReleaseNote('3.102.0', [
     'Playlists : un bouton « Télécharger » à côté de la lecture aléatoire garde la playlist sur le téléphone pour l\'écouter sans réseau. Les titres que tu y ajoutes ensuite se téléchargent aussi, seuls, quand tu es sur le Wi-Fi (à l\'ouverture de l\'app, de la playlist, et au retour du Wi-Fi) ; ceux que tu en retires s\'en vont, sauf si un autre téléchargement les garde.',
     'La playlist gardée s\'ouvre sans réseau, dans son ordre, et reste dans la liste des playlists de la bibliothèque. Une ligne dit où en est le téléchargement, et un titre qui échoue n\'arrête pas les autres.',
