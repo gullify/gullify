@@ -30,6 +30,12 @@ const kFadeDefaultSeconds = 0.5;
 /// marches, et sans noyer le lecteur d'appels.
 const kFadeTick = Duration(milliseconds: 40);
 
+/// Descente de fin de titre pour la minuterie « Fin du titre ».
+const kSleepTrackFade = Duration(seconds: 8);
+
+/// Descente de la minuterie d'arrêt avant l'échéance.
+const kSleepFade = Duration(seconds: 20);
+
 /// La loi qui gouverne un croisement : à chaque instant, les deux rampes
 /// vérifient `sortant^k + entrant^k = 1`.
 ///

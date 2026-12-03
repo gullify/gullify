@@ -8,6 +8,10 @@ class ReleaseNote {
 }
 
 const kChangelog = <ReleaseNote>[
+  ReleaseNote('3.104.0', [
+    'Minuterie d\'arrêt : la musique baisse doucement pendant les 20 dernières secondes au lieu de se couper net.',
+    '« Fin du titre » : le titre s\'éteint sur ses dernières secondes puis la lecture s\'arrête, sans laisser entendre le début du suivant.',
+  ]),
   ReleaseNote('3.103.0', [
     'Télé : tes listes « Pour toi » (mix de tes goûts, découvertes, en boucle, perles oubliées, mix du moment) ont leur rangée sur l\'accueil, juste avant les derniers ajouts. OK en lance une, en aléatoire.',
   ]),

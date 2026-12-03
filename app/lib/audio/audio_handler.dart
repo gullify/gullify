@@ -338,6 +338,9 @@ class GullifyAudioHandler extends BaseAudioHandler
       if (index == _queueIndex && identical(q, _trackedQueue)) return;
       _queueIndex = index;
       _trackedQueue = q;
+      // « Fin du titre » : si la mesure de la position n'a pas attrapé la fin
+      // (flux sans durée), on coupe ici, avant que le suivant ne s'entende.
+      if (_stopAfterTrack) _finishSleep();
       _fadeInNewTrack();
       _flushPlay();
       _startTracking(q[index]);
@@ -365,6 +368,7 @@ class GullifyAudioHandler extends BaseAudioHandler
     _subs.add(_player.positionStream.listen((pos) {
       if (_trackedSongId != null) _lastPosition = pos;
       _watchTrackFade(pos);
+      _watchSleepEnd(pos);
     }));
     // La durée d'un flux qu'on ne connaît pas d'avance (la pré-écoute d'un titre
     // YouTube : le serveur la découvre en le transcodant) n'arrive qu'une fois
@@ -1836,7 +1840,7 @@ class GullifyAudioHandler extends BaseAudioHandler
   void _applyNormalization({bool onlyEarly = false}) {
     // Un croisement, une descente de fin : ces passages-là posent eux-mêmes
     // les volumes, on ne leur passe pas devant.
-    if (_crossfading || _outgoingBusy || _endFading) return;
+    if (_crossfading || _outgoingBusy || _endFading || _sleepFading) return;
     if (onlyEarly && _player.position > kNormalizeGrace) return;
     final volume = _volumeForSong(_currentSongId);
     if ((volume - _trackVolume).abs() < 0.001) return;
@@ -1909,7 +1913,13 @@ class GullifyAudioHandler extends BaseAudioHandler
     // Une descente déjà entamée garde la main jusqu'au bout : c'est le repli
     // quand le croisement n'a pas pu se faire, et le relancer à chaque
     // battement de position ne ferait que le rater de nouveau.
-    final crossable = fade.fadesTracks && _hasNextTrack && !_endFading;
+    // Une minuterie d'arrêt en cours ne croise rien : le titre suivant ne doit
+    // pas prendre l'antenne.
+    final crossable = fade.fadesTracks &&
+        _hasNextTrack &&
+        !_endFading &&
+        !_sleepFading &&
+        !_stopAfterTrack;
     if (crossable) {
       // La forme du croisement, taillée sur ce que le serveur a mesuré aux
       // bords des deux titres quand il a su le dire (idée #79).
@@ -1946,7 +1956,11 @@ class GullifyAudioHandler extends BaseAudioHandler
       // son propre lecteur, hors du fondu du lecteur courant) : ici on ne
       // s'occupe plus que du dernier titre de la file, qui n'a personne avec
       // qui se croiser et s'éteint donc tout seul.
-      fade: fade.fadesTracks && !crossable ? fade.duration : Duration.zero,
+      fade: _stopAfterTrack
+          ? kSleepTrackFade
+          : fade.fadesTracks && !crossable
+              ? fade.duration
+              : Duration.zero,
       playing: _player.playing,
       live: live,
       fadingOut: _endFading,
@@ -1985,6 +1999,8 @@ class GullifyAudioHandler extends BaseAudioHandler
     // À l'arrêt, [play] posera le volume ; en lecture, il faut le poser ici —
     // sans quoi le titre hériterait de celui du précédent.
     if (!_player.playing) return;
+    // La descente de la minuterie d'arrêt continue d'un titre à l'autre.
+    if (_sleepFading) return;
     if (!fade.fadesTracks) {
       // Fondu enchaîné éteint : le volume se pose d'un coup, pour que le titre
       // soit au bon niveau dès sa première note. Au ras d'un changement de
@@ -2325,8 +2341,65 @@ class GullifyAudioHandler extends BaseAudioHandler
     } catch (_) {}
   }
 
+  // ───────────────────────────────────────────────── minuterie d'arrêt ──
+
+  /// Une descente de la minuterie d'arrêt est en cours (durée écoulée).
+  bool _sleepFading = false;
+
+  /// « Fin du titre » est armé : le titre en cours s'éteint puis le lecteur
+  /// se met en pause, sans laisser le suivant démarrer.
+  bool _stopAfterTrack = false;
+
+  /// Appelé quand le lecteur s'est arrêté de lui-même pour la minuterie.
+  void Function()? onSleepStop;
+
+  /// Baisse le volume jusqu'à zéro sur [over], puis met en pause.
+  Future<void> sleepFadeOutAndPause(Duration over) async {
+    _sleepFading = true;
+    unawaited(_hushOutgoing());
+    await _fadeTo(0, over: over);
+    // Quelqu'un a repris la main (lecture, annulation) : on ne coupe pas.
+    if (!_sleepFading) return;
+    _sleepFading = false;
+    await _player.pause();
+    _endFading = false;
+    await _player.setVolume(_trackVolume);
+    onSleepStop?.call();
+  }
+
+  /// Arme (ou désarme) l'arrêt à la fin du titre en cours.
+  void sleepStopAfterTrack(bool on) {
+    _stopAfterTrack = on;
+  }
+
+  /// Annule tout ce que la minuterie avait engagé et rend le volume au titre.
+  Future<void> sleepCancel() async {
+    final wasFading = _sleepFading || _stopAfterTrack;
+    _sleepFading = false;
+    _stopAfterTrack = false;
+    if (wasFading && _player.playing) await _cancelFade();
+  }
+
+  void _watchSleepEnd(Duration position) {
+    if (!_stopAfterTrack || !_player.playing) return;
+    final total = _player.duration;
+    if (total == null || total <= Duration.zero) return;
+    if (total - position <= const Duration(milliseconds: 300)) _finishSleep();
+  }
+
+  void _finishSleep() {
+    _stopAfterTrack = false;
+    unawaited(_player.pause());
+    unawaited(() async {
+      await _player.setVolume(_trackVolume);
+      _endFading = false;
+    }());
+    onSleepStop?.call();
+  }
+
   @override
   Future<void> play() async {
+    _sleepFading = false;
     _endFading = false;
     final over = fade.duration;
     await _player.setVolume(over > Duration.zero ? 0 : _trackVolume);
