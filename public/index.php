@@ -87,6 +87,19 @@ if ($manifeste !== false) {
     }
 }
 
+/*
+ * L'historique complet (app/lib/changelog.dart), exporté par build-app.sh.
+ * La dernière version en tête ; ses notes détaillées remplacent la ligne
+ * courte de version.json quand c'est bien la même version.
+ */
+$historique = json_decode((string)@file_get_contents(__DIR__ . '/download/historique.json'), true);
+$historique = is_array($historique) ? array_values(array_filter($historique,
+    fn($v) => is_array($v) && is_string($v['version'] ?? null) && is_array($v['notes'] ?? null))) : [];
+$notesDetail = null;
+if ($historique && $historique[0]['version'] === $version) {
+    $notesDetail = array_shift($historique)['notes'];
+}
+
 $apk = __DIR__ . '/download/gullify.apk';
 $poids = is_file($apk) ? round(filesize($apk) / 1048576) : null;
 
@@ -437,9 +450,28 @@ docker compose up -d</code></pre>
       <?php if ($version): ?>
         <p class="version-etiquette">Version <?= e($version) ?></p>
       <?php endif; ?>
-      <p class="version-notes"><?= $notes
-        ? e($notes)
-        : 'L\'app se met à jour toute seule : les nouveautés arrivent sans rien faire.' ?></p>
+      <?php if ($notesDetail): ?>
+        <ul class="version-liste">
+          <?php foreach ($notesDetail as $n): ?><li><?= e((string)$n) ?></li><?php endforeach; ?>
+        </ul>
+      <?php else: ?>
+        <p class="version-notes"><?= $notes
+          ? e($notes)
+          : 'L\'app se met à jour toute seule : les nouveautés arrivent sans rien faire.' ?></p>
+      <?php endif; ?>
+      <?php if ($historique): ?>
+        <details class="historique">
+          <summary>Toutes les versions précédentes (<?= count($historique) ?>)</summary>
+          <?php foreach ($historique as $v): ?>
+            <div class="historique-version">
+              <h3><?= e($v['version']) ?></h3>
+              <ul class="version-liste">
+                <?php foreach ($v['notes'] as $n): ?><li><?= e((string)$n) ?></li><?php endforeach; ?>
+              </ul>
+            </div>
+          <?php endforeach; ?>
+        </details>
+      <?php endif; ?>
     </div>
   </section>
 

@@ -592,6 +592,44 @@ strong { color: var(--texte-vif); font-weight: 600; }
   white-space: pre-line;
 }
 
+.version-liste {
+  color: var(--texte);
+  line-height: 1.7;
+  max-width: 72ch;
+  margin: 0;
+  padding-left: 1.2rem;
+}
+
+.version-liste li + li { margin-top: .5rem; }
+.version-liste li::marker { color: var(--accent-clair); }
+
+.historique {
+  margin-top: 1.6rem;
+  border-top: 1px solid var(--bordure);
+  padding-top: 1.2rem;
+}
+
+.historique summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--accent-clair);
+  width: fit-content;
+  border-radius: var(--rayon-s);
+  padding: .2rem .1rem;
+}
+
+.historique summary:hover { color: var(--texte-vif); }
+.historique summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+.historique-version { margin-top: 1.6rem; }
+
+.historique-version h3 {
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--texte-vif);
+  margin: 0 0 .5rem;
+}
+
 /* --- Pied --------------------------------------------------------------- */
 
 .pied {

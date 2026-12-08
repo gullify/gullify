@@ -51,6 +51,9 @@ cat > ../public/download/version.json <<EOF
 }
 EOF
 
+# L'historique complet, pour la section « Nouveautés » de gullify.app.
+python3 ../scripts/historique-versions.py lib/changelog.dart ../public/download/historique.json
+
 echo "APK publié: public/download/gullify.apk (v$VERSION_NAME, code $VERSION_CODE)"
 
 if [ -d "$DOWNLOAD_DIR" ]; then
