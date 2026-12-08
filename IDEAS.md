@@ -18,6 +18,15 @@
   Range / la recherche dans le titre) ; jamais « plus gros » que l'original ; réglage app : données mobiles
   « Normale (128) », Wi-Fi « Origine », Android Auto = mobile, téléchargements réduits en option ;
   Subsonic `maxBitRate`/`format` respectés. Normalisation et forme d'onde mesurées sur l'original.
+- [ ] **Chromecast dans « Écouter sur… »** (proposé le 2026-12-07, Maxime trouve l'idée bonne — il a des
+  Chromecast/Nest, ses parents aussi — mais le met EN ATTENTE). Plan : app seule (3.105.0), serveur inchangé.
+  Découverte mDNS `_googlecast._tcp` en plus de `_gullify-ecoute._tcp` (`lib/ecoute/ecoute.dart`, paquet `nsd`) ;
+  protocole Cast v2 (TLS port 8009, CastMessage protobuf) vers le Default Media Receiver (CC1AD845), URL =
+  `stream.php` + billet d'écoute par titre (12 h, `api/v2/ecoute.php`) sur l'adresse publique de la maison
+  (marche chez les parents) ; file chargée par morceaux et prolongée ; volume par titre = normalisation ; les
+  groupes Google Home apparaissent comme un appareil. Limites : pas d'égaliseur / fondu / karaoké ; titres
+  « d'ailleurs » (YouTube/Bandcamp) sautés ; groupe Cast + GulliOS sans recalage fin ; web = bouton Cast de
+  Chrome (Cast Web Sender), dans un 2e temps. Essai final sur un vrai appareil de Maxime.
 - [-] **Scrobbling Last.fm / ListenBrainz** (proposé le 2026-12-07, ÉCARTÉ par Maxime : « ça donne rien
   pour moi »). Ne pas le reproposer. (Le point d'accroche aurait été `Database::recordPlay`, unique.)
 
