@@ -18,6 +18,8 @@
   Range / la recherche dans le titre) ; jamais « plus gros » que l'original ; réglage app : données mobiles
   « Normale (128) », Wi-Fi « Origine », Android Auto = mobile, téléchargements réduits en option ;
   Subsonic `maxBitRate`/`format` respectés. Normalisation et forme d'onde mesurées sur l'original.
+- [-] **Scrobbling Last.fm / ListenBrainz** (proposé le 2026-12-07, ÉCARTÉ par Maxime : « ça donne rien
+  pour moi »). Ne pas le reproposer. (Le point d'accroche aurait été `Database::recordPlay`, unique.)
 
 
 ## Réalisées
