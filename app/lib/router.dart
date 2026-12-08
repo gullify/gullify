@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'screens/livres_screen.dart';
 import 'screens/admin/music_root_screen.dart';
 import 'screens/admin/user_edit_screen.dart';
 import 'screens/admin/users_screen.dart';
@@ -323,6 +324,24 @@ final routerProvider = Provider<GoRouter>((ref) {
         },
       ),
       // Podcasts (idée #112) : la liste, puis une série et ses épisodes.
+      // Livres audio (3.105.0) : la liste, LibriVox, la fiche d'un livre.
+      GoRoute(path: '/livres', builder: (_, _) => const LivresScreen()),
+      GoRoute(
+        path: '/livres/librivox',
+        builder: (_, _) => const LibrivoxScreen(),
+      ),
+      GoRoute(
+        path: '/livres/librivox/:id',
+        builder: (_, state) => LibrivoxFicheScreen(
+          id: int.tryParse(state.pathParameters['id'] ?? '') ?? 0,
+        ),
+      ),
+      GoRoute(
+        path: '/livres/:id',
+        builder: (_, state) => LivreScreen(
+          id: int.tryParse(state.pathParameters['id'] ?? '') ?? 0,
+        ),
+      ),
       GoRoute(path: '/podcasts', builder: (_, _) => const PodcastsScreen()),
       // Le flux passe en query : une adresse contient des « / ».
       GoRoute(

@@ -8,6 +8,13 @@ class ReleaseNote {
 }
 
 const kChangelog = <ReleaseNote>[
+  ReleaseNote('3.105.0', [
+    'Nouveau : les livres audio. Pose tes livres dans le dossier « Livres audio » de ta musique (un dossier par livre, MP3 ou M4B) : ils ont leur bibliothèque à part (bouton livre en haut de la Bibliothèque, ou « Livres audio » dans Découvrir) et ne se mêlent jamais à la musique, aux mix ni à l\'aléatoire (serveur 1.26.0).',
+    'Un livre se reprend où tu l\'avais laissé, sur le téléphone, la voiture ou le web : la carte « Reprendre ton livre » de l\'accueil le relance d\'un tap.',
+    'Lecteur de livre : reculer de 15 s, avancer de 30 s, chapitres (ceux du M4B ou un par fichier), vitesse de 0,8× à 2× retenue pour chaque livre, sans fondu entre les pistes.',
+    'LibriVox : cherche parmi des milliers de classiques libres (plus de 300 en français — Verne, Maupassant, Hugo, Leblanc…) et ajoute-les à ta bibliothèque d\'un tap ; le serveur les télécharge pour toi.',
+    'Un livre se garde aussi sur le téléphone pour l\'écouter sans réseau, et Android Auto a ses « Livres audio » dans Bibliothèque, avec la barre d\'avancement de chacun.',
+  ]),
   ReleaseNote('3.104.0', [
     'Minuterie d\'arrêt : la musique baisse doucement pendant les 20 dernières secondes au lieu de se couper net.',
     '« Fin du titre » : le titre s\'éteint sur ses dernières secondes puis la lecture s\'arrête, sans laisser entendre le début du suivant.',

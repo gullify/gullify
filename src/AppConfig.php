@@ -195,6 +195,14 @@ class AppConfig {
                 }
             }
         }
+
+        // Livres audio (serveur 1.26.0) : livres, pistes, chapitres, progression.
+        try {
+            require_once __DIR__ . '/Livres.php';
+            Livres::assurerTables($db);
+        } catch (Throwable $e) {
+            // ignore — retenté au prochain démarrage (et par Livres à l'usage)
+        }
     }
 
     /**

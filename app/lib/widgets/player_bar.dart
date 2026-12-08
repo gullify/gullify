@@ -2,10 +2,12 @@ import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../audio/audio_handler.dart';
 import '../state/favorites.dart';
 import '../state/player.dart';
 import 'artwork.dart';
 import 'glass_box.dart';
+import 'livre_lecteur.dart';
 import 'song_tile.dart' show formatDuration;
 
 /// La barre de lecture d'une tablette ou d'un grand écran : en bas de la
@@ -47,6 +49,9 @@ class PlayerBar extends ConsumerWidget {
     final state = ref.watch(playbackStateProvider).value;
     final playing = state?.playing ?? false;
     final actions = ref.read(playerActionsProvider);
+    // Un livre audio (3.105.0) : reculer / avancer à la place d'aléatoire et
+    // répéter, la vitesse à la place du cœur.
+    final livre = item.extras?[kLivre] != null;
 
     return Material(
       type: MaterialType.transparency,
@@ -80,6 +85,9 @@ class PlayerBar extends ConsumerWidget {
                           Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
+                              if (livre)
+                                const LivreSautButton(avant: false, size: 24)
+                              else
                               _BarButton(
                                 icon: Icons.shuffle_rounded,
                                 label: 'Aléatoire',
@@ -120,6 +128,9 @@ class PlayerBar extends ConsumerWidget {
                                 size: 28,
                                 onPressed: actions.next,
                               ),
+                              if (livre)
+                                const LivreSautButton(avant: true, size: 24)
+                              else
                               _BarButton(
                                 icon:
                                     state?.repeatMode ==
@@ -145,7 +156,12 @@ class PlayerBar extends ConsumerWidget {
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.end,
                         children: [
-                          _Favorite(item: item),
+                          // Pas de feuille ici : la barre vit au-dessus du
+                          // navigateur. Un tap passe à la vitesse suivante.
+                          if (livre)
+                            const LivreVitesseButton(cycle: true)
+                          else
+                            _Favorite(item: item),
                           _BarButton(
                             icon: expanded
                                 ? Icons.close_fullscreen_rounded

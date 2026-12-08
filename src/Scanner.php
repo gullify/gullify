@@ -16,6 +16,7 @@ require_once __DIR__ . '/Storage/SFTPStorage.php';
 require_once __DIR__ . '/Storage/StorageFactory.php';
 require_once __DIR__ . '/ArtworkManager.php';
 require_once __DIR__ . '/LibraryDedupe.php';
+require_once __DIR__ . '/Livres.php';
 
 class Scanner {
     private $db;
@@ -33,6 +34,8 @@ class Scanner {
     private $artistCache = [];
     private $albumCache = [];
     private $existingSongPaths = [];
+    /** La racine du scan complet en cours : son dossier « Livres audio » est sauté. */
+    private string $racineScan = '';
 
     private $audioExtensions = ['mp3', 'm4a', 'flac', 'ogg', 'wav', 'aac', 'wma', 'opus', 'aiff'];
 
@@ -64,7 +67,9 @@ class Scanner {
         if ($this->storage->getType() === 'local') {
             $extensions = implode('|', $this->audioExtensions);
             // Use find command: it's incredibly fast
-            $cmd = "find " . escapeshellarg($dir) . " -type f -regextype posix-extended -regex '.*\.(" . $extensions . ")$' | wc -l";
+            // Les livres audio ne sont pas de la musique : leur dossier n'est pas compté.
+            $cmd = "find " . escapeshellarg($dir) . " -path " . escapeshellarg($dir . '/' . Livres::DOSSIER)
+                 . " -prune -o -type f -regextype posix-extended -regex '.*\.(" . $extensions . ")$' -print | wc -l";
             $count = (int) shell_exec($cmd);
             return $count > 0 ? $count : 0;
         }
@@ -249,6 +254,7 @@ class Scanner {
         echo "Scanning directory: $musicRoot\n";
         $this->saveProgress('scanning');
 
+        $this->racineScan = $musicRoot;
         $this->scanDirectoryRecursive($musicRoot, $user, $pathsToKeep);
 
         // Commit any remaining batch
@@ -276,6 +282,15 @@ class Scanner {
             echo "  Successfully pruned " . count($pathsToDelete) . " songs.\n";
         } else {
             echo "No songs to prune (all " . count($pathsInDb) . " existing songs were found on disk).\n";
+        }
+
+        // Les livres audio de la personne (« Livres audio »), index à part.
+        try {
+            $this->saveProgress('books', 'Livres audio...');
+            $r = Livres::scanner($user);
+            echo "Livres audio : {$r['livres']} (nouveaux ou changés : {$r['ajoutes']}, retirés : {$r['retires']})\n";
+        } catch (Throwable $e) {
+            echo "Livres audio : " . $e->getMessage() . "\n";
         }
 
         // Artwork pass: fill in missing artwork for all albums
@@ -449,6 +464,8 @@ class Scanner {
         foreach ($items as $item) {
             $path = $dir . '/' . $item['name'];
             if ($item['is_dir']) {
+                // « Livres audio », à la racine : indexé à part (Livres::scanner).
+                if ($dir === $this->racineScan && $item['name'] === Livres::DOSSIER) continue;
                 $this->scanDirectoryRecursive($path, $user, $pathsToKeep);
             } elseif ($this->isAudioFile($item['name'])) {
                 $this->processSongFile($path, $user, $pathsToKeep);

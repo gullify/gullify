@@ -133,6 +133,12 @@ try {
 
 $username = $row['user'] ?? null;
 
+// Pas un titre : peut-être une piste de livre audio (index à part, src/Livres.php).
+if (!$username) {
+    require_once __DIR__ . '/../src/Livres.php';
+    $username = Livres::proprietaire($relativePath);
+}
+
 if (!empty($GLOBALS['stream_par_amie'])) {
     $partage = $username ? AppConfig::getDB()->prepare('SELECT 1 FROM users WHERE username = ? AND partage_amies = 1 AND is_active = 1') : null;
     $partage?->execute([$username]);
@@ -198,6 +204,7 @@ $mimeTypes = [
     'mp3'  => 'audio/mpeg',
     'flac' => 'audio/flac',
     'm4a'  => 'audio/mp4',
+    'm4b'  => 'audio/mp4',
     'ogg'  => 'audio/ogg',
     'wav'  => 'audio/wav',
     'aac'  => 'audio/aac',

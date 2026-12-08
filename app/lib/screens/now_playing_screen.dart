@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../audio/audio_handler.dart';
 import '../ecoute/ecoute.dart';
 import '../ecoute/ecoute_widgets.dart';
 import '../models/song.dart';
@@ -12,6 +13,7 @@ import '../state/favorites.dart';
 import '../state/keep_screen_on.dart';
 import '../state/player.dart';
 import '../state/sleep_timer.dart';
+import '../widgets/livre_lecteur.dart';
 import '../widgets/artwork.dart';
 import '../widgets/chords_sheet.dart';
 import '../widgets/download_ailleurs_button.dart';
@@ -61,6 +63,8 @@ class NowPlayingScreen extends ConsumerWidget {
     final server = (songId ?? 1) > 0;
     final albumId = item.extras?['albumId'] as int?;
     final artistId = item.extras?['artistId'] as int?;
+    // Un livre audio (3.105.0) : reculer / avancer, vitesse, chapitres.
+    final livreId = item.extras?[kLivre] as int?;
 
     // La pochette floutée remplit l'arrière-plan (design Liquid Glass).
     final light = scheme.brightness == Brightness.light;
@@ -125,11 +129,42 @@ class NowPlayingScreen extends ConsumerWidget {
         ),
         if (songId != null) _FavoriteButton(songId: songId),
         // Un titre d'ailleurs (YouTube, Bandcamp) : on l'aime, on le garde.
-        if (songId == null) DownloadAilleursButton(item: item),
+        if (songId == null && item.extras?[kLivre] == null)
+          DownloadAilleursButton(item: item),
       ],
     );
 
-    final transport = retro
+    final transport = livreId != null && !retro
+        ? Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: [
+              IconButton(
+                iconSize: 32,
+                tooltip: 'Chapitre précédent',
+                icon: const Icon(Icons.skip_previous),
+                onPressed: actions.previous,
+              ),
+              const LivreSautButton(avant: false, size: 38),
+              IconButton(
+                iconSize: 72,
+                icon: Icon(
+                  (state?.playing ?? false)
+                      ? Icons.pause_circle_filled
+                      : Icons.play_circle_fill,
+                  color: scheme.primary,
+                ),
+                onPressed: actions.togglePlayPause,
+              ),
+              const LivreSautButton(avant: true, size: 38),
+              IconButton(
+                iconSize: 32,
+                tooltip: 'Chapitre suivant',
+                icon: const Icon(Icons.skip_next),
+                onPressed: actions.next,
+              ),
+            ],
+          )
+        : retro
         ? _RetroControls(state: state, isRadio: isRadio)
         : Row(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -185,7 +220,18 @@ class NowPlayingScreen extends ConsumerWidget {
     final actionsRowContent = Row(
       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
       children: [
-        if (!isRadio && server)
+        if (livreId != null) ...[
+          _actionPlate(retro, const LivreVitesseButton()),
+          _actionPlate(
+            retro,
+            IconButton(
+              icon: const Icon(Icons.format_list_numbered_rounded),
+              tooltip: 'Chapitres',
+              onPressed: () => showChapitresLivre(context, livreId),
+            ),
+          ),
+        ],
+        if (!isRadio && server && livreId == null)
           _actionPlate(
             retro,
             IconButton(
@@ -194,7 +240,7 @@ class NowPlayingScreen extends ConsumerWidget {
               onPressed: () => showLyricsSheet(context),
             ),
           ),
-        if (!isRadio && server)
+        if (!isRadio && server && livreId == null)
           _actionPlate(
             retro,
             IconButton(
@@ -230,7 +276,7 @@ class NowPlayingScreen extends ConsumerWidget {
               ),
             ),
           ),
-        if (!isRadio)
+        if (!isRadio && livreId == null)
           _actionPlate(
             retro,
             IconButton(
@@ -305,7 +351,11 @@ class NowPlayingScreen extends ConsumerWidget {
                     if (item.album != null)
                       _DetailLink(
                         text: item.album!,
-                        path: albumId == null ? null : '/album/$albumId',
+                        path: livreId != null
+                            ? '/livres/$livreId'
+                            : albumId == null
+                            ? null
+                            : '/album/$albumId',
                         style: const TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w700,
@@ -1029,7 +1079,8 @@ class _WideNowPlayingState extends ConsumerState<_WideNowPlaying> {
                   ),
                 ),
                 if (songId != null) _FavoriteButton(songId: songId),
-                if (songId == null) DownloadAilleursButton(item: item),
+                if (songId == null && item.extras?[kLivre] == null)
+          DownloadAilleursButton(item: item),
               ],
             ),
             const SizedBox(height: 10),

@@ -388,6 +388,65 @@ CREATE TABLE IF NOT EXISTS gouts_reglages (
     analyse_le DATETIME NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- Livres audio (serveur 1.26.0) : « Livres audio » à la racine de la musique de chacun,
+-- indexé à part du scan de la musique (src/Livres.php). Les fichiers ne sont jamais touchés.
+CREATE TABLE IF NOT EXISTS livres (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user VARCHAR(100) NOT NULL,
+    cle CHAR(32) NOT NULL,           -- md5(user \0 chemin) : sert aussi d'adresse à la pochette
+    chemin VARCHAR(1000) NOT NULL,   -- dossier (ou fichier seul), relatif comme songs.file_path
+    titre VARCHAR(500) NOT NULL,
+    auteur VARCHAR(300) NULL,
+    lecteur VARCHAR(300) NULL,
+    description TEXT NULL,
+    langue VARCHAR(40) NULL,
+    duree INT NOT NULL DEFAULT 0,
+    couverture VARCHAR(1000) NULL,   -- image du dossier, ou « cache:<cle> » (extraite du fichier)
+    source VARCHAR(20) NOT NULL DEFAULT 'fichiers',   -- fichiers | librivox
+    source_id VARCHAR(40) NULL,
+    signature CHAR(32) NULL,         -- noms, tailles, dates : un livre inchangé n'est pas relu
+    ajoute_le DATETIME DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uniq_livre (user, cle),
+    KEY idx_source (user, source, source_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS livre_pistes (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    livre_id INT NOT NULL,
+    rang INT NOT NULL,
+    chemin VARCHAR(1000) NOT NULL,
+    titre VARCHAR(500) NULL,
+    duree DOUBLE NOT NULL DEFAULT 0,
+    UNIQUE KEY uniq_piste (livre_id, rang),
+    KEY idx_chemin (chemin(255)),
+    FOREIGN KEY (livre_id) REFERENCES livres(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS livre_chapitres (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    livre_id INT NOT NULL,
+    rang INT NOT NULL,
+    piste INT NOT NULL,              -- rang de la piste qui le contient
+    debut DOUBLE NOT NULL DEFAULT 0, -- secondes dans cette piste
+    fin DOUBLE NULL,
+    titre VARCHAR(500) NOT NULL,
+    UNIQUE KEY uniq_chapitre (livre_id, rang),
+    FOREIGN KEY (livre_id) REFERENCES livres(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS livre_progression (
+    user VARCHAR(100) NOT NULL,
+    livre_id INT NOT NULL,
+    piste INT NOT NULL DEFAULT 0,
+    position DOUBLE NOT NULL DEFAULT 0,
+    vitesse DECIMAL(3,2) NOT NULL DEFAULT 1.00,
+    termine TINYINT(1) NOT NULL DEFAULT 0,
+    maj_le DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (user, livre_id),
+    KEY idx_maj (user, maj_le),
+    FOREIGN KEY (livre_id) REFERENCES livres(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- Views
 CREATE OR REPLACE VIEW top_songs AS
     SELECT s.id as song_id, s.title, a.name as artist, al.name as album,

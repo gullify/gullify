@@ -215,6 +215,9 @@ const MG_DONNEES_PERSONNELLES = [
     'gouts_sauts' => 'user',
     'gouts_reglages' => 'user',
     'gouts_choix' => 'user',
+    // Livres audio : l'INDEX et la progression (pistes, chapitres en cascade). Les fichiers restent.
+    'livre_progression' => 'user',
+    'livres' => 'user',
     'artists' => 'user',          // l'INDEX de sa bibliothèque (+ albums, songs en cascade)
 ];
 

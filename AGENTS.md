@@ -146,3 +146,28 @@ administrateur. GulliFY n'a pas de « données précieuses orphelines » : rien 
   playlists ; supprimer UN titre depuis Téléchargements ne le retire pas de la playlist (il redescend au
   prochain passage sur Wi-Fi). Pas de mise à jour app fermée (il faudrait WorkManager).
 - Essais : `app/test/offline_playlists_test.dart` (20), `app/test/playlist_telecharger_test.dart` (2).
+
+## Livres audio (serveur 1.26.0, app 3.105.0)
+- Dossier `Livres audio` à la RACINE de la musique de chacun (`Maxime/Livres audio/…`) : le scan de la musique le
+  saute (`Scanner::scanDirectoryRecursive`, `countFilesRecursive`) et appelle `Livres::scanner($user)` à la fin.
+  Index à part (`src/Livres.php`) : `livres`, `livre_pistes`, `livre_chapitres`, `livre_progression` (schema.sql +
+  `runMigrations`). Un livre = un dossier qui contient de l'audio (sous-dossiers « CD 1 », « Disque 2 »… = disques),
+  sinon on descend (Auteur/Titre, 3 niveaux) ; un fichier posé seul à la racine = un livre. Métadonnées :
+  `livre.json` > tags (ffprobe : album, artist, chapitres M4B) > nom « Auteur - Titre ». Signature (noms, tailles,
+  dates) : un livre inchangé n'est pas relu. Pochette : image du dossier, sinon extraite dans `DATA/cache/livres`.
+- Jamais dans Subsonic, les mix, l'aléatoire ni la suite. `stream.php` trouve le propriétaire par `livre_pistes`
+  (+ MIME `m4b`). API `api/v2/livres.php` (en-tête du fichier) ; la pochette accepte `?token=` (Android Auto).
+- LibriVox (`src/Librivox.php`) : l'API ne filtre pas la langue et est lente → catalogue entier en cache
+  (`DATA/cache/librivox/catalogue.json`, ~22 500 livres dont ~320 en français, ~80 s à ~20 min selon LibriVox),
+  cron du dimanche 9 h 20 UTC + au premier besoin en arrière-plan ; en attendant, recherche directe (titre sans
+  article, auteur). Téléchargement : `scripts/livre-librivox.php <user> <id>` en arrière-plan, état dans
+  `DATA/cache/librivox/travaux/<md5(user)>-<id>.json`, range `Livres audio/<Auteur> - <Titre>/NN - <section>.mp3`
+  + `cover.jpg` + `livre.json`. `supprimer` ne retire QUE les livres `source = librivox` (fichiers compris).
+- `supprimer` d'un compte (maison-gestion) : index et progression des livres ; les fichiers restent.
+- App : `kLivre`/`kLivrePiste` dans les extras = « mode livre » du lecteur (vitesse par livre, −15/+30 s =
+  `rewind`/`fastForward`, suivant/précédent par chapitre dans un M4B, pas de fondu ni de normalisation, pas de
+  suite). `livreProgressionSyncProvider` (coque) : toutes les 20 s, recul, pause, changement de piste ; fini =
+  moins de 30 s à la fin de la dernière piste. Livres gardés sur le téléphone : `offline/livres/<id>/` (à part des
+  titres). Android Auto : Bibliothèque → « Livres audio » (`LIVRE_<id>` jouable).
+- Essais : `scripts/test-livres.php` (base jetable, ffmpeg, faux LibriVox `scripts/test-librivox-faux.php`),
+  `app/test/livres_test.dart`.

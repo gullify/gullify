@@ -13,6 +13,7 @@ import 'package:gullify/api/pour_toi_repository.dart';
 import 'package:gullify/api/stats_repository.dart';
 import 'package:gullify/api/yt_downloads_repository.dart';
 import 'package:gullify/screens/home_screen.dart';
+import 'package:gullify/state/livres.dart';
 import 'package:gullify/state/discover.dart';
 import 'package:gullify/state/library.dart';
 import 'package:gullify/state/notifications.dart';
@@ -59,6 +60,8 @@ ProviderContainer _container({
     retry: (_, _) => null,
     overrides: [
       recentAlbumsProvider.overrideWith((ref) async => []),
+      // Livres audio (3.105.0) : la carte « Reprendre » sans serveur.
+      livresProvider.overrideWith((ref) async => const []),
       popularSongsProvider.overrideWith((ref) async => []),
       statsProvider.overrideWith((ref) async => _stats),
       notificationsProvider.overrideWith(

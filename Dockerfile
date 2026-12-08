@@ -76,6 +76,12 @@ RUN printf 'PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\n4
     > /etc/cron.d/gullify-gouts \
     && chmod 0644 /etc/cron.d/gullify-gouts
 
+# Livres audio : le catalogue LibriVox (API lente, ~20 min), refait chaque
+# dimanche à 9 h 20 UTC — la nuit au Québec.
+RUN printf 'PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\n20 9 * * 0 www-data nice -n 19 /usr/local/bin/php /app/scripts/librivox-catalogue.php >> /app/data/logs/librivox.log 2>&1\n' \
+    > /etc/cron.d/gullify-librivox \
+    && chmod 0644 /etc/cron.d/gullify-librivox
+
 # Startup script: fix permissions, line endings, update yt-dlp, start cron,
 # then apache. Le script vit dans start.sh à la racine (copié par le COPY
 # ci-dessus) et non dans scripts/ : start.sh lance `dos2unix /app/scripts/*.sh`

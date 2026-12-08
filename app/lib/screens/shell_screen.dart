@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../api/playlist_repository.dart';
+import '../state/livres.dart';
 import '../state/offline_playlists.dart';
 import '../state/playlists.dart';
 import '../state/app_update.dart';
@@ -57,6 +58,8 @@ class _ShellScreenState extends ConsumerState<ShellScreen> {
     ref.watch(homeWidgetSyncProvider);
     // Position d'écoute des podcasts retenue, écran ouvert ou non (idée #112).
     ref.watch(podcastProgressSyncProvider);
+    // Où l'on en est dans un livre audio, d'un appareil à l'autre (3.105.0).
+    ref.watch(livreProgressionSyncProvider);
 
     ref.listen(appUpdateProvider, (prev, next) {
       if (prev?.status != UpdateStatus.available &&

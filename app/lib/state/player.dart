@@ -15,6 +15,7 @@ import 'auth.dart';
 import 'bandcamp.dart';
 import 'favorites.dart';
 import 'library.dart';
+import 'livres.dart';
 import 'local_library.dart';
 import 'offline.dart';
 import 'playlists.dart';
@@ -115,6 +116,12 @@ final audioHandlerBinderProvider = Provider<void>((ref) {
     handler.logAA('ERREUR liaison balados: $e');
   }
   try {
+    handler.livresRepository =
+        usable ? ref.watch(livresRepositoryProvider) : null;
+  } catch (e) {
+    handler.logAA('ERREUR liaison livres: $e');
+  }
+  try {
     handler.bandcampRepository =
         usable ? ref.watch(bandcampRepositoryProvider) : null;
   } catch (e) {
@@ -167,6 +174,14 @@ final audioHandlerBinderProvider = Provider<void>((ref) {
       });
     handler.offlinePaths = {for (final o in downloads) o.song.id: o.localPath};
     handler.offlineSongs = [for (final o in downloads) o.song];
+  } catch (_) {}
+  // Les livres gardés sur le téléphone (3.105.0) : la voiture les joue depuis
+  // leurs fichiers, et les liste même sans réseau.
+  try {
+    handler.livresGardes = {
+      for (final e in (ref.watch(livresGardesProvider).value ?? {}).entries)
+        e.key: (detail: e.value.detail, fichiers: e.value.fichiers),
+    };
   } catch (_) {}
   // Le réessai d'Android Auto ne se contente pas de redemander la
   // bibliothèque : il rejoue aussi la restauration de session, seule façon de

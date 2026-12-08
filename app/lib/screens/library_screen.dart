@@ -49,17 +49,32 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               padding: const EdgeInsets.fromLTRB(20, 14, 20, 4),
               child: Row(
                 children: [
+                  // Une ligne, toujours : sur un téléphone étroit, le titre
+                  // rapetisse plutôt que de passer sous les deux boutons.
                   const Expanded(
-                    child: Text(
-                      'Bibliothèque',
-                      style: TextStyle(
-                        fontSize: 30,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -0.6,
-                        height: 1.02,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        'Bibliothèque',
+                        maxLines: 1,
+                        style: TextStyle(
+                          fontSize: 30,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.6,
+                          height: 1.02,
+                        ),
                       ),
                     ),
                   ),
+                  // Les livres audio (3.105.0) : à part de la musique.
+                  GlassIconButton(
+                    icon: Icons.menu_book_rounded,
+                    tooltip: 'Livres audio',
+                    size: 42,
+                    onPressed: () => context.push('/livres'),
+                  ),
+                  const SizedBox(width: 8),
                   GlassIconButton(
                     icon: Icons.add,
                     tooltip: 'Ajouter de la musique',

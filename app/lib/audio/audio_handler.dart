@@ -8,6 +8,7 @@ import 'package:just_audio/just_audio.dart';
 
 import '../api/bandcamp_repository.dart';
 import '../api/library_repository.dart';
+import '../api/livres_repository.dart';
 import '../api/playlist_repository.dart';
 import '../api/podcasts_repository.dart';
 import '../api/pour_toi_repository.dart';
@@ -117,6 +118,18 @@ const kPodcastEpisode = 'podcastEpisode';
 /// L'adresse du flux dont vient l'épisode qui joue (idée #112).
 const kPodcastFeed = 'podcastFeed';
 
+/// Marque une piste de livre audio (serveur 1.26.0) : l'id du livre. Une
+/// fiche qui la porte joue en « mode livre » : vitesse du livre, reculer de
+/// 15 s / avancer de 30 s, pas de fondu ni de croisement, pas de suite.
+const kLivre = 'livreId';
+
+/// Le rang de la piste dans le livre.
+const kLivrePiste = 'livrePiste';
+
+/// Reculer / avancer dans un livre (notification, voiture, lecteur).
+const kLivreRecul = Duration(seconds: 15);
+const kLivreAvance = Duration(seconds: 30);
+
 /// Media IDs used for the Android Auto / media browser tree.
 /// Un album du dossier local, tel qu'Android Auto le parcourt (idée #115).
 ///
@@ -206,6 +219,12 @@ class BrowseIds {
 
   /// Les balados (idée #112), auxquels la voiture n'avait pas accès.
   static const podcasts = 'PODCASTS';
+
+  /// Les livres audio (3.105.0), sous « Bibliothèque » ; un livre se joue
+  /// d'un tap, où on l'avait laissé.
+  static const livres = 'LIVRES';
+  static const livrePrefix = 'LIVRE_';
+  static String livre(int id) => '$livrePrefix$id';
 
   /// Une série, puis un épisode. L'adresse d'un flux et l'identifiant d'un
   /// épisode contiennent n'importe quoi — deux-points, barres obliques,
@@ -338,6 +357,7 @@ class GullifyAudioHandler extends BaseAudioHandler
       if (index == _queueIndex && identical(q, _trackedQueue)) return;
       _queueIndex = index;
       _trackedQueue = q;
+      _appliquerVitesse(q[index]);
       // « Fin du titre » : si la mesure de la position n'a pas attrapé la fin
       // (flux sans durée), on coupe ici, avant que le suivant ne s'entende.
       if (_stopAfterTrack) _finishSleep();
@@ -450,6 +470,25 @@ class GullifyAudioHandler extends BaseAudioHandler
 
   /// Set after login — les balados dans la voiture (idée #112).
   PodcastsRepository? podcastsRepository;
+
+  /// Set after login — les livres audio (serveur 1.26.0), dans la voiture.
+  LivresRepository? livresRepository;
+
+  /// Les livres gardés sur le téléphone (posés par le binder) : leur fiche et
+  /// leurs fichiers, pour que la voiture les joue sans réseau.
+  Map<int, ({LivreDetail detail, Map<int, String> fichiers})> livresGardes =
+      const {};
+
+  /// Les chapitres du livre qui joue : « suivant » / « précédent » sautent de
+  /// chapitre en chapitre, même dans un M4B d'une seule piste.
+  List<LivreChapitre> _chapitresLivre = const [];
+
+  /// La vitesse du livre qui joue (retenue par livre, sur le serveur). Tout ce
+  /// qui n'est pas un livre joue à 1.
+  double _vitesseLivre = 1;
+  double get vitesseLivre => _vitesseLivre;
+
+  bool get _enLivre => mediaItem.value?.extras?[kLivre] != null;
   List<PodcastShow>? _showsCache;
   final _episodesCache = <String, List<PodcastEpisode>>{};
 
@@ -755,12 +794,22 @@ class GullifyAudioHandler extends BaseAudioHandler
     name: 'toggleFavorite',
   );
 
-  List<MediaControl> _controls(bool playing) => [
-        MediaControl.skipToPrevious,
-        if (playing) MediaControl.pause else MediaControl.play,
-        MediaControl.skipToNext,
-        _currentIsFavorite ? _unfavoriteControl : _favoriteControl,
-      ];
+  List<MediaControl> _controls(bool playing) => _enLivre
+      // Un livre : reculer / avancer d'abord (la vue compacte en montre trois),
+      // chapitres aux bords. Pas de cœur : un livre n'est pas un titre.
+      ? [
+          MediaControl.skipToPrevious,
+          MediaControl.rewind,
+          if (playing) MediaControl.pause else MediaControl.play,
+          MediaControl.fastForward,
+          MediaControl.skipToNext,
+        ]
+      : [
+          MediaControl.skipToPrevious,
+          if (playing) MediaControl.pause else MediaControl.play,
+          MediaControl.skipToNext,
+          _currentIsFavorite ? _unfavoriteControl : _favoriteControl,
+        ];
 
   AudioPlayer get player => _player;
 
@@ -1482,6 +1531,199 @@ class GullifyAudioHandler extends BaseAudioHandler
   String _etatEpisode(PodcastEpisode e, String showTitle) =>
       etatEpisode(e, showTitle);
 
+  // ── Livres audio (serveur 1.26.0) ──────────────────────────────────────────
+
+  /// Joue un livre à partir de [piste] / [position] (la progression retenue),
+  /// à sa [vitesse]. [fichiers] : les pistes déjà sur le téléphone (rang →
+  /// chemin), qui jouent sans réseau.
+  Future<void> playLivre(
+    LivreDetail livre, {
+    int piste = 0,
+    Duration position = Duration.zero,
+    double vitesse = 1,
+    Map<int, String> fichiers = const {},
+  }) async {
+    final repo = livresRepository;
+    if (livre.pistes.isEmpty) return;
+    final items = [
+      for (final p in livre.pistes)
+        livreMediaItem(
+          livre,
+          p,
+          url: fichiers[p.rang] != null
+              ? Uri.file(fichiers[p.rang]!).toString()
+              : repo?.pisteUrl(p.chemin) ?? '',
+          couverture: repo?.couvertureUrl(livre.livre.couverture),
+        ),
+    ];
+    if (items.any((i) => i.id.isEmpty)) return;
+    _chapitresLivre = livre.chapitres;
+    _vitesseLivre = vitesse.clamp(0.5, 3.0);
+    final at = livre.pistes.indexWhere((p) => p.rang == piste);
+    await restoreQueue(items, index: at < 0 ? 0 : at, position: position);
+  }
+
+  /// Les livres dans la voiture : en cours d'abord, avec leur barre
+  /// d'avancement. Sans réseau, ceux gardés sur le téléphone.
+  Future<List<MediaItem>> _livresVoiture() async {
+    final repo = livresRepository;
+    List<Livre> livres;
+    try {
+      if (repo == null) throw StateError('livres non liés');
+      livres = await repo.lister();
+    } catch (e) {
+      if (livresGardes.isEmpty) rethrow;
+      livres = [for (final g in livresGardes.values) g.detail.livre];
+    }
+    return [
+      for (final l in livres)
+        MediaItem(
+          id: BrowseIds.livre(l.id),
+          title: l.titre,
+          artist: l.enCours
+              ? '${l.progression!.pourcent} % · ${l.auteur ?? ''}'.trim()
+              : l.auteur,
+          artUri: _artUri(repo?.couvertureUrl(l.couverture)),
+          playable: true,
+          extras: etatDEcoute(
+            termine: l.termine,
+            progression: (l.progression?.pourcent ?? 0) / 100,
+          ),
+        ),
+    ];
+  }
+
+  /// Joue un livre d'après son id (voiture) : où on l'avait laissé, depuis
+  /// ses fichiers s'il est gardé sur le téléphone.
+  Future<void> jouerLivreVoiture(int id) async {
+    final garde = livresGardes[id];
+    LivreDetail? detail;
+    try {
+      detail = await livresRepository?.detail(id);
+    } catch (e) {
+      logAA('livre $id : $e');
+    }
+    detail ??= garde?.detail;
+    if (detail == null) return;
+    final p = detail.livre.progression;
+    final reprendre = p != null && !p.termine;
+    await playLivre(
+      detail,
+      piste: reprendre ? p.piste : 0,
+      position: reprendre
+          ? Duration(milliseconds: (p.position * 1000).round())
+          : Duration.zero,
+      vitesse: p?.vitesse ?? 1,
+      fichiers: garde?.fichiers ?? const {},
+    );
+  }
+
+  /// La fiche d'une piste de livre dans la file.
+  @visibleForTesting
+  MediaItem livreMediaItem(
+    LivreDetail livre,
+    LivrePiste piste, {
+    required String url,
+    String? couverture,
+  }) {
+    // Le titre affiché : celui du chapitre (un par fichier, le plus souvent).
+    final chapitres = livre.chapitres.where((c) => c.piste == piste.rang);
+    final titre = chapitres.length == 1 ? chapitres.first.titre : piste.titre;
+    return MediaItem(
+      id: url,
+      title: titre.isEmpty ? livre.livre.titre : titre,
+      artist: livre.livre.auteur ?? livre.livre.titre,
+      album: livre.livre.titre,
+      duration: piste.duree > 0
+          ? Duration(milliseconds: (piste.duree * 1000).round())
+          : null,
+      artUri: _artUri(couverture),
+      extras: {kLivre: livre.livre.id, kLivrePiste: piste.rang},
+    );
+  }
+
+  /// Change la vitesse du livre qui joue (0,5× à 3×).
+  Future<void> setVitesseLivre(double vitesse) async {
+    _vitesseLivre = vitesse.clamp(0.5, 3.0);
+    if (_enLivre) await _player.setSpeed(_vitesseLivre);
+    playbackState.add(playbackState.value.copyWith(speed: _player.speed));
+  }
+
+  void _appliquerVitesse(MediaItem item) {
+    final voulue = item.extras?[kLivre] != null ? _vitesseLivre : 1.0;
+    if ((_player.speed - voulue).abs() > 0.001) {
+      unawaited(_player.setSpeed(voulue));
+    }
+  }
+
+  /// Le début du chapitre suivant ([sens] = 1) ou précédent (-1) DANS la
+  /// piste qui joue, ou null quand il faut changer de piste. « Précédent »
+  /// revient d'abord au début du chapitre en cours (plus de 3 s dedans).
+  @visibleForTesting
+  Duration? chapitreVoisin(int sens) {
+    final piste = mediaItem.value?.extras?[kLivrePiste];
+    if (piste is! int) return null;
+    final ici = [
+      for (final c in _chapitresLivre)
+        if (c.piste == piste) c.debut,
+    ]..sort();
+    if (ici.length < 2) return null;
+    final pos = _player.position.inMilliseconds / 1000;
+    if (sens > 0) {
+      for (final d in ici) {
+        if (d > pos + 1) return Duration(milliseconds: (d * 1000).round());
+      }
+      return null;
+    }
+    final avant = ici.where((d) => d <= pos - 3).toList();
+    if (avant.isEmpty) return pos > 3 ? Duration.zero : null;
+    return Duration(milliseconds: (avant.last * 1000).round());
+  }
+
+  /// Le chapitre de la position courante (index dans les chapitres du livre).
+  int? get chapitreCourant {
+    final piste = mediaItem.value?.extras?[kLivrePiste];
+    if (piste is! int || _chapitresLivre.isEmpty) return null;
+    final pos = _player.position.inMilliseconds / 1000;
+    int? trouve;
+    for (var i = 0; i < _chapitresLivre.length; i++) {
+      final c = _chapitresLivre[i];
+      if (c.piste < piste || (c.piste == piste && c.debut <= pos + 0.5)) {
+        trouve = i;
+      }
+    }
+    return trouve;
+  }
+
+  /// Va à un chapitre du livre qui joue.
+  Future<void> allerAuChapitre(LivreChapitre c) async {
+    final at = queue.value.indexWhere((i) => i.extras?[kLivrePiste] == c.piste);
+    if (at < 0) return;
+    final position = Duration(milliseconds: (c.debut * 1000).round());
+    if (at == _player.currentIndex) {
+      await _player.seek(position);
+    } else {
+      await _player.seek(position, index: at);
+    }
+    if (!_player.playing) await play();
+  }
+
+  @override
+  Future<void> rewind() => _sauter(-kLivreRecul);
+
+  @override
+  Future<void> fastForward() => _sauter(kLivreAvance);
+
+  Future<void> _sauter(Duration de) async {
+    final total = _player.duration;
+    var cible = _player.position + de;
+    if (cible < Duration.zero) cible = Duration.zero;
+    if (total != null && cible > total - const Duration(seconds: 1)) {
+      cible = total - const Duration(seconds: 1);
+    }
+    await seek(cible);
+  }
+
   /// La fiche d'un épisode de podcast dans la file.
   @visibleForTesting
   MediaItem podcastMediaItem(
@@ -1817,6 +2059,8 @@ class GullifyAudioHandler extends BaseAudioHandler
     // _trackVolume : celui-ci contient déjà la compensation, et la remultiplier
     // à chaque titre non mesuré faisait fondre le son titre après titre (avec
     // « Basses +6 dB », moitié moins à chaque piste — inaudible en cinq titres).
+    // Un livre n'est pas mesuré : la voix joue telle qu'enregistrée.
+    if (_enLivre) return equalizer.headroomGain;
     final measured = fade.normalizes
         ? trackVolumeFor(songId == null ? null : _edges[songId]?.level)
         : null;
@@ -1915,7 +2159,11 @@ class GullifyAudioHandler extends BaseAudioHandler
     // battement de position ne ferait que le rater de nouveau.
     // Une minuterie d'arrêt en cours ne croise rien : le titre suivant ne doit
     // pas prendre l'antenne.
+    // Un livre ne se croise ni ne s'éteint en fin de piste : la phrase suivante
+    // commence souvent dès la première seconde du fichier suivant.
+    final livre = _enLivre;
     final crossable = fade.fadesTracks &&
+        !livre &&
         _hasNextTrack &&
         !_endFading &&
         !_sleepFading &&
@@ -1958,7 +2206,7 @@ class GullifyAudioHandler extends BaseAudioHandler
       // qui se croiser et s'éteint donc tout seul.
       fade: _stopAfterTrack
           ? kSleepTrackFade
-          : fade.fadesTracks && !crossable
+          : fade.fadesTracks && !crossable && !livre
               ? fade.duration
               : Duration.zero,
       playing: _player.playing,
@@ -2001,8 +2249,8 @@ class GullifyAudioHandler extends BaseAudioHandler
     if (!_player.playing) return;
     // La descente de la minuterie d'arrêt continue d'un titre à l'autre.
     if (_sleepFading) return;
-    if (!fade.fadesTracks) {
-      // Fondu enchaîné éteint : le volume se pose d'un coup, pour que le titre
+    if (!fade.fadesTracks || _enLivre) {
+      // Fondu enchaîné éteint (ou livre audio) : le volume se pose d'un coup, pour que le titre
       // soit au bon niveau dès sa première note. Au ras d'un changement de
       // piste, une marche de volume ne s'entend pas — ce qui s'entendrait,
       // c'est une demi-seconde de morceau jouée au volume du précédent.
@@ -2438,12 +2686,16 @@ class GullifyAudioHandler extends BaseAudioHandler
   Future<void> skipToNext() async {
     if (_trackedSongId != null) _skipRequested = true;
     if (_endFading || _outgoingBusy) await _cancelFade();
+    final chapitre = _enLivre ? chapitreVoisin(1) : null;
+    if (chapitre != null) return _player.seek(chapitre);
     await _player.seekToNext();
   }
 
   @override
   Future<void> skipToPrevious() async {
     if (_endFading || _outgoingBusy) await _cancelFade();
+    final chapitre = _enLivre ? chapitreVoisin(-1) : null;
+    if (chapitre != null) return _player.seek(chapitre);
     if (_player.position > const Duration(seconds: 3)) {
       await _player.seek(Duration.zero);
     } else {
@@ -3436,6 +3688,8 @@ class GullifyAudioHandler extends BaseAudioHandler
               playable: false),
           const MediaItem(id: BrowseIds.maison,
               title: 'Bibliothèques de la maison', playable: false),
+          const MediaItem(id: BrowseIds.livres,
+              title: 'Livres audio', playable: false),
           // Seule entrée qui ne demande rien au réseau : elle n'a de sens que
           // s'il y a des titres téléchargés sur le téléphone.
           if (downloads.isNotEmpty)
@@ -3613,6 +3867,9 @@ class GullifyAudioHandler extends BaseAudioHandler
 
       // Les balados suivis. Pas la découverte ni la recherche : en voiture,
       // on reprend ce qu'on écoute, on ne fouille pas un catalogue.
+      case BrowseIds.livres:
+        return _livresVoiture();
+
       case BrowseIds.podcasts:
         final podcasts = podcastsRepository;
         if (podcasts == null) throw StateError('balados non liés');
@@ -4231,6 +4488,12 @@ class GullifyAudioHandler extends BaseAudioHandler
         return;
       }
 
+      if (mediaId.startsWith(BrowseIds.livrePrefix)) {
+        final id = int.tryParse(mediaId.substring(BrowseIds.livrePrefix.length));
+        if (id != null) await jouerLivreVoiture(id);
+        return;
+      }
+
       if (mediaId.startsWith('BC_PLAY_')) {
         await _playBandcampFromId(mediaId);
         return;
@@ -4443,7 +4706,7 @@ class GullifyAudioHandler extends BaseAudioHandler
           MediaAction.playFromSearch,
           MediaAction.playFromMediaId,
         },
-        androidCompactActionIndices: const [0, 1, 2],
+        androidCompactActionIndices: _enLivre ? const [1, 2, 3] : const [0, 1, 2],
         processingState: processingState,
         playing: playing,
         updatePosition: _player.position,

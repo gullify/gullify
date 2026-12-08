@@ -25,6 +25,7 @@ import 'package:gullify/screens/radio_screen.dart';
 import 'package:gullify/screens/search_screen.dart';
 import 'package:gullify/screens/shell_screen.dart';
 import 'package:gullify/screens/year_screen.dart';
+import 'package:gullify/state/livres.dart';
 import 'package:gullify/state/favorites.dart';
 import 'package:gullify/state/library.dart';
 import 'package:gullify/state/notifications.dart';
@@ -291,6 +292,8 @@ Widget _wrap(
         (ref) => Stream.value(const Duration(seconds: 72)),
       ),
       recentAlbumsProvider.overrideWith((ref) async => _albums),
+      // Livres audio (3.105.0) : la carte « Reprendre » sans serveur.
+      livresProvider.overrideWith((ref) async => const []),
       playlistsProvider.overrideWith((ref) async => _playlists),
       popularSongsProvider.overrideWith((ref) async => _songs),
       artistsProvider.overrideWith((ref) async => _artists),

@@ -7,6 +7,8 @@ import 'package:go_router/go_router.dart';
 import '../api/pour_toi_repository.dart';
 import '../api/stats_repository.dart';
 import '../models/album.dart';
+import '../state/livres.dart';
+import 'livres_screen.dart';
 import '../state/discover.dart';
 import '../state/library.dart';
 import '../state/notifications.dart';
@@ -48,6 +50,7 @@ class HomeScreen extends ConsumerWidget {
             ref.invalidate(discoverArtistProvider);
             ref.invalidate(suggestionsArtistesProvider);
             ref.invalidate(pourToiAccueilProvider);
+            ref.invalidate(livresProvider);
             return ref.refresh(recentAlbumsProvider.future);
           },
           child: ListView(
@@ -132,6 +135,8 @@ class HomeScreen extends ConsumerWidget {
                 padding: EdgeInsets.fromLTRB(16, 8, 16, 2),
                 child: _QuickPlayRow(),
               ),
+              // Un livre audio commencé (3.105.0) : il se reprend d'ici.
+              const LivresReprendre(),
               // Découvrir (idée #118) : les quatre façons de sortir de sa
               // bibliothèque, réunies sous une seule carte d'accent.
               const _DiscoverBlock(),
@@ -530,6 +535,13 @@ class _DiscoverBlock extends ConsumerWidget {
           title: 'Découvrir sur Bandcamp',
           hint: 'Un genre, ses nouveautés ou un tirage au hasard',
           onTap: () => context.push('/bandcamp'),
+        ),
+        const _DiscoverSeparator(),
+        _DiscoverRow(
+          badge: const _DiscoverBadge(icon: Icons.menu_book_rounded),
+          title: 'Livres audio',
+          hint: 'Tes livres, et des classiques libres sur LibriVox',
+          onTap: () => context.push('/livres'),
         ),
         const _DiscoverSeparator(),
         _DiscoverRow(

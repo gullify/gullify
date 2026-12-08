@@ -34,3 +34,6 @@
 ## Réalisées
 
 <!-- Claude déplacera ici les idées livrées, avec la version. -->
+
+- [x] **Livres audio** (proposé le 2026-12-07, demandé par Maxime : « j'aimerais commencer à écouter des livres
+  audio ») — serveur 1.26.0, app 3.105.0 : dossier `Livres audio` dans la musique, LibriVox intégré.
