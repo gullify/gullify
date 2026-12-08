@@ -91,6 +91,10 @@ class Livre {
   final LivreProgression? progression;
 
   bool get deLibrivox => source == 'librivox';
+
+  /// Radio-Canada OHdio : écoute en ligne seulement (rien sur le serveur ni
+  /// sur le téléphone).
+  bool get deOhdio => source == 'ohdio';
   bool get enCours => progression?.commence ?? false;
   bool get termine => progression?.termine ?? false;
 
@@ -104,6 +108,8 @@ class LivrePiste {
     required this.chemin,
     required this.titre,
     this.duree = 0,
+    this.url,
+    this.urlWeb,
   });
 
   factory LivrePiste.fromJson(Map<String, dynamic> json) => LivrePiste(
@@ -111,12 +117,19 @@ class LivrePiste {
         chemin: json['chemin'] as String? ?? '',
         titre: json['titre'] as String? ?? '',
         duree: (json['duree'] as num?)?.toDouble() ?? 0,
+        url: json['url'] as String?,
+        urlWeb: json['url_web'] as String?,
       );
 
   final int rang;
   final String chemin;
   final String titre;
   final double duree;
+
+  /// Une piste OHdio s'écoute chez Radio-Canada : la liste HLS (Android) et,
+  /// quand il existe, le fichier AAC entier (le web n'a pas de HLS partout).
+  final String? url;
+  final String? urlWeb;
 }
 
 /// Un chapitre : un fichier entier, ou un repère dans un M4B.
@@ -265,6 +278,75 @@ class LibrivoxRecherche {
   final bool catalogue;
 }
 
+/// Un livre de Radio-Canada OHdio (catalogue ou fiche).
+class OhdioLivre {
+  const OhdioLivre({
+    required this.id,
+    required this.titre,
+    this.auteur = '',
+    this.genre,
+    this.couverture,
+    this.vedette = false,
+    this.livreId,
+    this.lecteur = '',
+    this.description = '',
+    this.duree = 0,
+    this.parties = const [],
+  });
+
+  factory OhdioLivre.fromJson(Map<String, dynamic> json) => OhdioLivre(
+        id: (json['id'] as num?)?.toInt() ?? 0,
+        titre: json['titre'] as String? ?? '',
+        auteur: json['auteur'] as String? ?? '',
+        genre: json['genre'] as String?,
+        couverture: json['couverture'] as String?,
+        vedette: json['vedette'] == true,
+        livreId: (json['livre_id'] as num?)?.toInt(),
+        lecteur: json['lecteur'] as String? ?? '',
+        description: json['description'] as String? ?? '',
+        duree: (json['duree'] as num?)?.toInt() ?? 0,
+        parties: [
+          for (final p in (json['parties'] as List? ?? const []))
+            (
+              titre: (p as Map)['titre'] as String? ?? '',
+              duree: (p['duree'] as num?)?.toInt() ?? 0,
+            ),
+        ],
+      );
+
+  final int id;
+  final String titre;
+  final String auteur;
+  final String? genre;
+
+  /// Adresse publique (images.radio-canada.ca).
+  final String? couverture;
+  final bool vedette;
+
+  /// Déjà dans mes livres : son id de livre.
+  final int? livreId;
+
+  // La fiche seulement :
+  final String lecteur;
+  final String description;
+  final int duree;
+  final List<({String titre, int duree})> parties;
+}
+
+class OhdioRecherche {
+  const OhdioRecherche({
+    this.livres = const [],
+    this.total = 0,
+    this.disponible = true,
+  });
+
+  final List<OhdioLivre> livres;
+  final int total;
+
+  /// Faux quand Radio-Canada ne répond pas (et que le serveur n'a rien gardé).
+  final bool disponible;
+}
+
 /// Un téléchargement LibriVox, vu du serveur.
 class LibrivoxTravail {
   const LibrivoxTravail({
@@ -356,7 +438,8 @@ class LivresRepository {
   Future<void> scanner() =>
       _client.post(_endpoint, query: {'action': 'scanner'});
 
-  /// Retire un livre téléchargé de LibriVox (ses fichiers compris).
+  /// Retire un livre téléchargé de LibriVox (ses fichiers compris), ou un
+  /// livre OHdio de la liste.
   Future<void> supprimer(int id) =>
       _client.post(_endpoint, query: {'action': 'supprimer'}, body: {'id': id});
 
@@ -399,6 +482,36 @@ class LivresRepository {
         query: {'action': 'librivox_annuler'},
         body: {'id': id},
       );
+
+  Future<OhdioRecherche> ohdioChercher(String q,
+      {int offset = 0, int max = 40}) async {
+    final data = await _client.get(_endpoint, query: {
+      'action': 'ohdio_chercher',
+      'q': q,
+      'offset': offset,
+      'max': max,
+    }) as Map<String, dynamic>;
+    return OhdioRecherche(
+      livres: _list(data['livres'], OhdioLivre.fromJson),
+      total: (data['total'] as num?)?.toInt() ?? 0,
+      disponible: data['disponible'] != false,
+    );
+  }
+
+  Future<OhdioLivre> ohdioLivre(int id) async => OhdioLivre.fromJson(
+        await _client.get(_endpoint, query: {'action': 'ohdio_livre', 'id': id})
+            as Map<String, dynamic>,
+      );
+
+  /// Ajoute un livre OHdio à mes livres (ou le retrouve) : rend son id.
+  Future<int> ohdioAjouter(int id) async {
+    final data = await _client.post(
+      _endpoint,
+      query: {'action': 'ohdio_ajouter'},
+      body: {'id': id},
+    ) as Map<String, dynamic>;
+    return (data['livre_id'] as num).toInt();
+  }
 
   /// L'adresse d'écoute d'une piste (stream.php, comme un titre).
   String pisteUrl(String chemin) => _client

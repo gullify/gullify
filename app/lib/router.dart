@@ -330,6 +330,17 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/livres/librivox',
         builder: (_, _) => const LibrivoxScreen(),
       ),
+      // Radio-Canada OHdio (3.106.0) : écoute en ligne seulement.
+      GoRoute(
+        path: '/livres/ohdio',
+        builder: (_, _) => const OhdioScreen(),
+      ),
+      GoRoute(
+        path: '/livres/ohdio/:id',
+        builder: (_, state) => OhdioFicheScreen(
+          id: int.tryParse(state.pathParameters['id'] ?? '') ?? 0,
+        ),
+      ),
       GoRoute(
         path: '/livres/librivox/:id',
         builder: (_, state) => LibrivoxFicheScreen(

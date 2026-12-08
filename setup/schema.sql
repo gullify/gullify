@@ -402,7 +402,7 @@ CREATE TABLE IF NOT EXISTS livres (
     langue VARCHAR(40) NULL,
     duree INT NOT NULL DEFAULT 0,
     couverture VARCHAR(1000) NULL,   -- image du dossier, ou « cache:<cle> » (extraite du fichier)
-    source VARCHAR(20) NOT NULL DEFAULT 'fichiers',   -- fichiers | librivox
+    source VARCHAR(20) NOT NULL DEFAULT 'fichiers',   -- fichiers | librivox | ohdio (sans fichiers)
     source_id VARCHAR(40) NULL,
     signature CHAR(32) NULL,         -- noms, tailles, dates : un livre inchangé n'est pas relu
     ajoute_le DATETIME DEFAULT CURRENT_TIMESTAMP,

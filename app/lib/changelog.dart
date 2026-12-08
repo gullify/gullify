@@ -8,6 +8,11 @@ class ReleaseNote {
 }
 
 const kChangelog = <ReleaseNote>[
+  ReleaseNote('3.106.0', [
+    'Livres audio : les livres de Radio-Canada OHdio (plus de 350, gratuits, d\'auteurs d\'ici lus par des comédiens) se trouvent d\'un tap dans « Trouver un livre », les livres en vedette d\'abord, avec une recherche par titre, auteur ou genre (serveur 1.27.0).',
+    'Un livre OHdio s\'écoute en ligne seulement, directement chez Radio-Canada : rien ne se copie sur le serveur ni sur le téléphone. « Écouter » l\'ajoute à tes livres ; il se reprend où tu l\'avais laissé, comme les autres, au téléphone, en voiture et sur le web.',
+    'LibriVox reste là, à côté (bouton en haut de « Trouver un livre ») : des classiques libres à télécharger dans ta bibliothèque.',
+  ]),
   ReleaseNote('3.105.0', [
     'Nouveau : les livres audio. Pose tes livres dans le dossier « Livres audio » de ta musique (un dossier par livre, MP3 ou M4B) : ils ont leur bibliothèque à part (bouton livre en haut de la Bibliothèque, ou « Livres audio » dans Découvrir) et ne se mêlent jamais à la musique, aux mix ni à l\'aléatoire (serveur 1.26.0).',
     'Un livre se reprend où tu l\'avais laissé, sur le téléphone, la voiture ou le web : la carte « Reprendre ton livre » de l\'accueil le relance d\'un tap.',

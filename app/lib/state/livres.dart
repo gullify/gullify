@@ -60,6 +60,18 @@ final librivoxFicheProvider = FutureProvider.autoDispose.family<LibrivoxLivre, i
   (ref, id) => ref.watch(livresRepositoryProvider).librivoxLivre(id),
 );
 
+/// Le catalogue de Radio-Canada OHdio : (mots, combien). Sans mots, les livres
+/// en vedette d'abord.
+final ohdioRechercheProvider =
+    FutureProvider.autoDispose.family<OhdioRecherche, (String, int)>(
+  (ref, q) =>
+      ref.watch(livresRepositoryProvider).ohdioChercher(q.$1.trim(), max: q.$2),
+);
+
+final ohdioFicheProvider = FutureProvider.autoDispose.family<OhdioLivre, int>(
+  (ref, id) => ref.watch(livresRepositoryProvider).ohdioLivre(id),
+);
+
 /// Les téléchargements LibriVox du serveur. Tant qu'un est en cours, la liste
 /// se relit toutes les 3 s (et la bibliothèque à la fin de chacun).
 final librivoxTravauxProvider =
@@ -80,6 +92,16 @@ class LivreActions {
   LivreActions(this._ref);
 
   final Ref _ref;
+
+  /// Ajoute un livre OHdio à mes livres (écoute en ligne) ; [jouer] le lance
+  /// aussitôt. Rend son id de livre.
+  Future<int> ajouterOhdio(int ohdioId, {bool jouer = false}) async {
+    final id = await _ref.read(livresRepositoryProvider).ohdioAjouter(ohdioId);
+    _ref.invalidate(livresProvider);
+    _ref.invalidate(ohdioFicheProvider(ohdioId));
+    if (jouer) await this.jouer(id);
+    return id;
+  }
 
   /// Joue le livre où on l'avait laissé (au début s'il est fini, ou si
   /// [depuisLeDebut]). Les pistes gardées sur le téléphone jouent sans réseau.

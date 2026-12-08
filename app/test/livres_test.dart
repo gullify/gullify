@@ -176,6 +176,76 @@ void main() {
     });
   });
 
+  group('OHdio', () {
+    test('catalogue : recherche et marques', () async {
+      final client = _FakeClient({
+        'livres': [
+          {
+            'id': 106144,
+            'titre': 'Mourir de froid',
+            'auteur': 'Nathalie Plaat',
+            'genre': 'Roman',
+            'couverture': 'https://images.radio-canada.ca/x.jpg',
+            'vedette': true,
+            'livre_id': 12,
+          },
+        ],
+        'total': 362,
+        'disponible': true,
+      });
+      final r = await LivresRepository(client).ohdioChercher('plaat', max: 500);
+      expect(client.calls.single,
+          {'path': 'livres.php', 'action': 'ohdio_chercher', 'q': 'plaat', 'offset': 0, 'max': 500});
+      expect(r.total, 362);
+      expect(r.livres.single.vedette, isTrue);
+      expect(r.livres.single.livreId, 12);
+      expect(r.livres.single.genre, 'Roman');
+    });
+
+    test('fiche et ajout', () async {
+      final fiche = OhdioLivre.fromJson({
+        'id': 5,
+        'titre': 'Kamouraska',
+        'auteur': 'Anne Hébert',
+        'lecteur': 'Une comédienne',
+        'duree': 6423,
+        'parties': [
+          {'rang': 1, 'titre': 'Partie 1', 'duree': 2700},
+          {'rang': 2, 'titre': 'Partie 2', 'duree': 3723},
+        ],
+        'livre_id': null,
+      });
+      expect(fiche.parties.map((p) => p.duree), [2700, 3723]);
+      expect(fiche.livreId, isNull);
+      final client = _FakeClient({'livre_id': 31});
+      expect(await LivresRepository(client).ohdioAjouter(5), 31);
+      expect(client.calls.single['action'], 'ohdio_ajouter');
+      expect(client.calls.single['body'], {'id': 5});
+    });
+
+    test('une piste OHdio joue chez Radio-Canada ; le web prend le fichier AAC', () {
+      final repo = LivresRepository(_FakeClient(null));
+      const hlsEtAac = LivrePiste(
+          rang: 0, chemin: 'ohdio:1', titre: 'P1', url: 'https://rc/m.m3u8', urlWeb: 'https://rc/m.aac');
+      const hlsSeul = LivrePiste(rang: 1, chemin: 'ohdio:2', titre: 'P2', url: 'https://rc/n.m3u8');
+      const fichier = LivrePiste(rang: 0, chemin: 'Maxime/Livres audio/a.mp3', titre: 'A');
+      expect(GullifyAudioHandler.livrePisteUrl(hlsEtAac, repo, web: false), 'https://rc/m.m3u8');
+      expect(GullifyAudioHandler.livrePisteUrl(hlsEtAac, repo, web: true), 'https://rc/m.aac');
+      expect(GullifyAudioHandler.livrePisteUrl(hlsSeul, repo, web: true), 'https://rc/n.m3u8');
+      expect(GullifyAudioHandler.livrePisteUrl(fichier, repo, web: false), startsWith('https://maison.test/stream.php'));
+      final d = LivreDetail.fromJson({
+        ..._detailJson,
+        'source': 'ohdio',
+        'pistes': [
+          {'rang': 0, 'chemin': 'ohdio:1', 'titre': 'P1', 'duree': 10, 'url': 'u', 'url_web': null},
+        ],
+      });
+      expect(d.livre.deOhdio, isTrue);
+      expect(d.pistes.single.url, 'u');
+      expect(d.pistes.single.urlWeb, isNull);
+    });
+  });
+
   group('lecteur', () {
     test('une piste de livre : titre du chapitre, livre en album, repères', () {
       final handler = GullifyAudioHandler();

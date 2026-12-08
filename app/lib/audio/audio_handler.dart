@@ -1552,7 +1552,7 @@ class GullifyAudioHandler extends BaseAudioHandler
           p,
           url: fichiers[p.rang] != null
               ? Uri.file(fichiers[p.rang]!).toString()
-              : repo?.pisteUrl(p.chemin) ?? '',
+              : livrePisteUrl(p, repo),
           couverture: repo?.couvertureUrl(livre.livre.couverture),
         ),
     ];
@@ -1561,6 +1561,16 @@ class GullifyAudioHandler extends BaseAudioHandler
     _vitesseLivre = vitesse.clamp(0.5, 3.0);
     final at = livre.pistes.indexWhere((p) => p.rang == piste);
     await restoreQueue(items, index: at < 0 ? 0 : at, position: position);
+  }
+
+  /// L'adresse d'écoute d'une piste : le serveur (stream.php), ou Radio-Canada
+  /// pour un livre OHdio — la liste HLS, et sur le web le fichier AAC entier
+  /// quand il existe (le web n'a pas de HLS partout).
+  @visibleForTesting
+  static String livrePisteUrl(LivrePiste p, LivresRepository? repo,
+      {bool web = kIsWeb}) {
+    if (p.url != null) return web ? (p.urlWeb ?? p.url!) : p.url!;
+    return repo?.pisteUrl(p.chemin) ?? '';
   }
 
   /// Les livres dans la voiture : en cours d'abord, avec leur barre

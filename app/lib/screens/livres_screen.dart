@@ -18,7 +18,8 @@ import 'shell_screen.dart';
 /// Livres audio (app 3.105.0, serveur 1.26.0).
 ///
 /// Les livres sont ceux du dossier « Livres audio » de la musique de chacun —
-/// posés à la main, ou téléchargés de LibriVox (domaine public) depuis l'app.
+/// posés à la main, ou téléchargés de LibriVox (domaine public) depuis l'app —
+/// et ceux de Radio-Canada OHdio (3.106.0), écoutés en ligne seulement.
 /// Un livre se reprend où on l'avait laissé, sur n'importe quel appareil.
 
 String? _couverture(WidgetRef ref, String? c) =>
@@ -52,9 +53,9 @@ class LivresScreen extends ConsumerWidget {
         title: const Text('Livres audio'),
         actions: [
           IconButton(
-            tooltip: 'Trouver un livre (LibriVox)',
+            tooltip: 'Trouver un livre',
             icon: const Icon(Icons.travel_explore_rounded),
-            onPressed: () => context.push('/livres/librivox'),
+            onPressed: () => context.push('/livres/ohdio'),
           ),
         ],
       ),
@@ -121,13 +122,13 @@ class _Liste extends ConsumerWidget {
         if (livres.isEmpty)
           MascotEmpty(
             message: 'Aucun livre pour l’instant',
-            hint: 'Pose tes livres audio dans le dossier « Livres audio » de ta '
-                'musique (un dossier par livre), ou trouves-en un parmi les '
-                'classiques libres de LibriVox.',
+            hint: 'Écoute gratuitement les livres de Radio-Canada OHdio, '
+                'télécharge un classique libre de LibriVox, ou pose tes livres '
+                'dans le dossier « Livres audio » de ta musique (un dossier par livre).',
             action: FilledButton.icon(
               icon: const Icon(Icons.travel_explore_rounded),
               label: const Text('Trouver un livre'),
-              onPressed: () => context.push('/livres/librivox'),
+              onPressed: () => context.push('/livres/ohdio'),
             ),
           ),
         if (enCours.isNotEmpty) ...[
@@ -147,8 +148,8 @@ class _Liste extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
             child: OutlinedButton.icon(
               icon: const Icon(Icons.travel_explore_rounded),
-              label: const Text('Trouver un livre sur LibriVox'),
-              onPressed: () => context.push('/livres/librivox'),
+              label: const Text('Trouver un livre'),
+              onPressed: () => context.push('/livres/ohdio'),
             ),
           ),
       ],
@@ -418,6 +419,7 @@ class _Fiche extends ConsumerWidget {
                   if (livre.duree > 0) dureeLivre(livre.duree),
                   '${detail.chapitres.length} chapitre${detail.chapitres.length > 1 ? 's' : ''}',
                   if (livre.deLibrivox) 'LibriVox',
+                  if (livre.deOhdio) 'OHdio · en ligne',
                 ].join(' · '),
                 style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
               ),
@@ -470,7 +472,8 @@ class _Fiche extends ConsumerWidget {
             alignment: WrapAlignment.center,
             spacing: 4,
             children: [
-              if (!kIsWeb)
+              // OHdio : écoute en ligne seulement, rien ne se garde.
+              if (!kIsWeb && !livre.deOhdio)
                 TextButton.icon(
                   icon: Icon(garde?.complet == true
                       ? Icons.download_done_rounded
@@ -494,7 +497,7 @@ class _Fiche extends ConsumerWidget {
                   label: const Text('Marquer comme lu'),
                   onPressed: () => ref.read(livreActionsProvider).marquerTermine(livre),
                 ),
-              if (livre.deLibrivox)
+              if (livre.deLibrivox || livre.deOhdio)
                 TextButton.icon(
                   icon: const Icon(Icons.delete_outline_rounded),
                   label: const Text('Retirer'),
@@ -579,9 +582,12 @@ class _Fiche extends ConsumerWidget {
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Retirer ce livre ?'),
-        content: const Text(
-          'Ses fichiers téléchargés de LibriVox seront effacés du serveur. '
-          'Tu pourras le retélécharger quand tu veux.',
+        content: Text(
+          livre.deOhdio
+              ? 'Il quitte ta liste, avec ton avancement. Il reste sur OHdio : '
+                  'tu pourras le rajouter quand tu veux.'
+              : 'Ses fichiers téléchargés de LibriVox seront effacés du serveur. '
+                  'Tu pourras le retélécharger quand tu veux.',
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Annuler')),
@@ -670,6 +676,7 @@ class _LibrivoxScreenState extends ConsumerState<LibrivoxScreen> {
     final resultats = ref.watch(librivoxRechercheProvider((_q, _toutes)));
     return Scaffold(
       appBar: AppBar(title: const Text('LibriVox')),
+      // (On y arrive par Radio-Canada OHdio, l'écran « Trouver un livre ».)
       bottomNavigationBar: const DetailDock(),
       body: ListView(
         padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 16),
@@ -950,6 +957,357 @@ class LibrivoxFicheScreen extends ConsumerWidget {
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+// ───────────────────────── Radio-Canada OHdio ─────────────────────────
+
+/// Trouver un livre : le catalogue de Radio-Canada OHdio (livres québécois et
+/// canadiens, gratuits, écoutés en ligne), et un lien vers LibriVox.
+class OhdioScreen extends ConsumerStatefulWidget {
+  const OhdioScreen({super.key});
+
+  @override
+  ConsumerState<OhdioScreen> createState() => _OhdioScreenState();
+}
+
+class _OhdioScreenState extends ConsumerState<OhdioScreen> {
+  static const _page = 40;
+  final _controleur = TextEditingController();
+  Timer? _attente;
+  String _q = '';
+  int _max = _page;
+  OhdioRecherche? _dernier;
+
+  @override
+  void dispose() {
+    _attente?.cancel();
+    _controleur.dispose();
+    super.dispose();
+  }
+
+  void _frappe(String v) {
+    _attente?.cancel();
+    _attente = Timer(const Duration(milliseconds: 300), () {
+      if (mounted) {
+        setState(() {
+          _q = v.trim();
+          _max = _page;
+        });
+      }
+    });
+    setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final resultats = ref.watch(ohdioRechercheProvider((_q, _max)));
+    // Pendant une nouvelle recherche (ou « Voir plus »), la liste d'avant
+    // reste affichée.
+    if (resultats.hasValue) _dernier = resultats.value;
+    final r = resultats.value ?? _dernier;
+    final chargement = resultats.isLoading;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Trouver un livre'),
+        actions: [
+          TextButton.icon(
+            icon: const Icon(Icons.public_rounded, size: 20),
+            label: const Text('LibriVox'),
+            onPressed: () => context.push('/livres/librivox'),
+          ),
+          const SizedBox(width: 4),
+        ],
+      ),
+      bottomNavigationBar: const DetailDock(),
+      body: ListView(
+        padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 16),
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 6),
+            child: Text(
+              'Les livres audio de Radio-Canada OHdio : des auteurs d’ici, lus '
+              'par des comédiens, gratuits. Ils s’écoutent en ligne seulement.',
+              style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+            child: GlassBox(
+              radius: 16,
+              blur: false,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                child: Row(
+                  children: [
+                    Icon(Icons.search, size: 22, color: scheme.onSurfaceVariant),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextField(
+                        controller: _controleur,
+                        onChanged: _frappe,
+                        textInputAction: TextInputAction.search,
+                        decoration: const InputDecoration(
+                          hintText: 'Un titre, un auteur, un genre…',
+                          isDense: true,
+                          border: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          contentPadding: EdgeInsets.symmetric(vertical: 14),
+                        ),
+                      ),
+                    ),
+                    if (_controleur.text.isNotEmpty)
+                      GestureDetector(
+                        onTap: () {
+                          _controleur.clear();
+                          _frappe('');
+                        },
+                        child: Icon(Icons.close, size: 20, color: scheme.onSurfaceVariant),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          if (resultats.hasError && r == null)
+            MascotEmpty(
+              message: 'OHdio ne répond pas',
+              hint: '${resultats.error}',
+              action: FilledButton(
+                onPressed: () => ref.invalidate(ohdioRechercheProvider((_q, _max))),
+                child: const Text('Réessayer'),
+              ),
+            )
+          else if (r == null)
+            const Padding(
+              padding: EdgeInsets.all(32),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else ...[
+            if (!r.disponible)
+              const MascotEmpty(
+                message: 'OHdio ne répond pas',
+                hint: 'Le site de Radio-Canada est injoignable pour l’instant.',
+              )
+            else if (r.livres.isEmpty)
+              MascotEmpty(
+                message: 'Rien trouvé',
+                hint: 'Essaie LibriVox : des classiques libres, à télécharger.',
+                action: OutlinedButton(
+                  onPressed: () => context.push('/livres/librivox'),
+                  child: const Text('Chercher sur LibriVox'),
+                ),
+              ),
+            for (var i = 0; i < r.livres.length; i++) ...[
+              if (_q.isEmpty && i == 0 && r.livres[i].vedette) const _Titre('En vedette'),
+              if (_q.isEmpty && i > 0 && r.livres[i - 1].vedette && !r.livres[i].vedette)
+                const _Titre('Tous les livres'),
+              _OhdioTile(livre: r.livres[i]),
+            ],
+            if (r.total > r.livres.length)
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Center(
+                  child: chargement
+                      ? const CircularProgressIndicator()
+                      : OutlinedButton(
+                          onPressed: () => setState(() => _max = 500),
+                          child: Text('Voir les ${r.total} livres'),
+                        ),
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _OhdioTile extends StatelessWidget {
+  const _OhdioTile({required this.livre});
+
+  final OhdioLivre livre;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return ListTile(
+      leading: Artwork(url: livre.couverture, size: 52, icon: Icons.menu_book_rounded),
+      title: Text(livre.titre, maxLines: 2, overflow: TextOverflow.ellipsis),
+      subtitle: Text(
+        [
+          if (livre.auteur.isNotEmpty) livre.auteur,
+          if (livre.genre != null) livre.genre!,
+        ].join(' · '),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      trailing: livre.livreId != null
+          ? Icon(Icons.check_circle_rounded, color: scheme.primary)
+          : null,
+      onTap: () => context.push('/livres/ohdio/${livre.id}'),
+    );
+  }
+}
+
+class OhdioFicheScreen extends ConsumerStatefulWidget {
+  const OhdioFicheScreen({super.key, required this.id});
+
+  final int id;
+
+  @override
+  ConsumerState<OhdioFicheScreen> createState() => _OhdioFicheScreenState();
+}
+
+class _OhdioFicheScreenState extends ConsumerState<OhdioFicheScreen> {
+  bool _occupe = false;
+
+  Future<void> _ajouter({required bool jouer}) async {
+    setState(() => _occupe = true);
+    try {
+      await ref.read(livreActionsProvider).ajouterOhdio(widget.id, jouer: jouer);
+      if (!jouer && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Ajouté à tes livres')),
+        );
+      }
+    } catch (e) {
+      if (mounted) _erreur(context, e);
+    } finally {
+      if (mounted) setState(() => _occupe = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fiche = ref.watch(ohdioFicheProvider(widget.id));
+    final scheme = Theme.of(context).colorScheme;
+    return Scaffold(
+      appBar: AppBar(),
+      bottomNavigationBar: const DetailDock(),
+      body: fiche.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) => MascotEmpty(message: 'Livre introuvable', hint: '$e'),
+        data: (l) => ListView(
+          padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 24),
+          children: [
+            Center(
+              child: Container(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  boxShadow: const [kArtShadow],
+                ),
+                child: Artwork(
+                  url: l.couverture,
+                  size: 220,
+                  borderRadius: 14,
+                  icon: Icons.menu_book_rounded,
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 18, 24, 0),
+              child: Column(
+                children: [
+                  Text(
+                    l.titre,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800),
+                  ),
+                  if (l.auteur.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      l.auteur,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 15, color: scheme.onSurfaceVariant),
+                    ),
+                  ],
+                  const SizedBox(height: 4),
+                  Text(
+                    [
+                      if (l.duree > 0) dureeLivre(l.duree),
+                      '${l.parties.length} partie${l.parties.length > 1 ? 's' : ''}',
+                      'OHdio · en ligne',
+                    ].join(' · '),
+                    style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
+                  ),
+                  if (l.lecteur.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      'Lu par ${l.lecteur}',
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 18, 24, 0),
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+                icon: _occupe
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.play_arrow_rounded),
+                label: const Text(
+                  'Écouter',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                ),
+                onPressed: _occupe
+                    ? null
+                    : l.livreId != null
+                        ? () => _jouer(context, ref, l.livreId!)
+                        : () => _ajouter(jouer: true),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+              child: Center(
+                child: l.livreId != null
+                    ? TextButton.icon(
+                        icon: const Icon(Icons.check_circle_rounded),
+                        label: const Text('Dans mes livres'),
+                        onPressed: () => context.push('/livres/${l.livreId}'),
+                      )
+                    : TextButton.icon(
+                        icon: const Icon(Icons.bookmark_add_outlined),
+                        label: const Text('Ajouter à mes livres'),
+                        onPressed: _occupe ? null : () => _ajouter(jouer: false),
+                      ),
+              ),
+            ),
+            if (l.description.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                child: _Description(texte: l.description),
+              ),
+            if (l.parties.isNotEmpty) ...[
+              const _Titre('Parties'),
+              for (var i = 0; i < l.parties.length; i++)
+                ListTile(
+                  dense: true,
+                  leading: SizedBox(
+                    width: 28,
+                    child: Text('${i + 1}', textAlign: TextAlign.center),
+                  ),
+                  title: Text(l.parties[i].titre, maxLines: 2, overflow: TextOverflow.ellipsis),
+                  trailing: l.parties[i].duree > 0
+                      ? Text(dureeLivre(l.parties[i].duree),
+                          style: TextStyle(color: scheme.onSurfaceVariant))
+                      : null,
+                ),
+            ],
+          ],
+        ),
       ),
     );
   }

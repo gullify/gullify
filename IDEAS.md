@@ -37,3 +37,5 @@
 
 - [x] **Livres audio** (proposé le 2026-12-07, demandé par Maxime : « j'aimerais commencer à écouter des livres
   audio ») — serveur 1.26.0, app 3.105.0 : dossier `Livres audio` dans la musique, LibriVox intégré.
+- [x] **Livres de Radio-Canada OHdio** (2026-12-08, demandé par Maxime : « une référence en livre audio gratuit »,
+  écoute en ligne seulement, pour toutes les installations) — serveur 1.27.0, app 3.106.0.

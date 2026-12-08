@@ -5,7 +5,8 @@
  *
  * Il faut MYSQL_* vers cette base, MUSIC_BASE_PATH et DATA_PATH vers des
  * dossiers d'essai VIDES (il y fabrique des fichiers avec ffmpeg), et
- * TEST_JETABLE=oui. Il lance `php -S` sur public/ (8096) et un faux LibriVox (8097).
+ * TEST_JETABLE=oui. Il lance `php -S` sur public/ (8096), un faux LibriVox (8097) et un
+ * faux Radio-Canada OHdio (8098).
  *
  *   TEST_JETABLE=oui php scripts/test-livres.php
  */
@@ -25,6 +26,7 @@ require_once __DIR__ . '/../src/AppConfig.php';
 require_once __DIR__ . '/../src/Scanner.php';
 require_once __DIR__ . '/../src/Livres.php';
 require_once __DIR__ . '/../src/Librivox.php';
+require_once __DIR__ . '/../src/Ohdio.php';
 
 $echecs = 0;
 $total = 0;
@@ -49,7 +51,7 @@ $U = 'essai_livres';
 $moi = "$musique/$U";
 $livresDir = "$moi/" . Livres::DOSSIER;
 if (is_dir($moi)) sh('rm -rf ' . escapeshellarg($moi));
-sh('rm -rf ' . escapeshellarg(Librivox::dossier()));
+sh('rm -rf ' . escapeshellarg(Librivox::dossier()) . ' ' . escapeshellarg(Ohdio::dossier()));
 
 // ── Fichiers d'essai ─────────────────────────────────────────────────────────
 echo "Fichiers d'essai\n";
@@ -182,8 +184,10 @@ $son($fauxMp3, '-metadata title="Titre du MP3"', 2);
 putenv("FAUX_MP3=$fauxMp3");
 putenv("FAUX_JPG=$tmp/cover.jpg");
 putenv('LIBRIVOX_API=http://127.0.0.1:8097/api/feed/audiobooks');
+putenv('OHDIO_SITE=http://127.0.0.1:8098');
 $serveur = proc_open(['php', '-S', '127.0.0.1:8096', '-t', "$racine/public"], [1 => ['file', '/dev/null', 'w'], 2 => ['file', "$tmp/php-s.log", 'w']], $p1);
 $faux = proc_open(['php', '-S', '127.0.0.1:8097', __DIR__ . '/test-librivox-faux.php'], [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $p2);
+$fauxOhdio = proc_open(['php', '-S', '127.0.0.1:8098', __DIR__ . '/test-ohdio-faux.php'], [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $p3);
 usleep(700000);
 
 $jeton = bin2hex(random_bytes(32));
@@ -270,12 +274,60 @@ try {
     sh('LIBRIVOX_API=' . escapeshellarg(getenv('LIBRIVOX_API')) . ' php ' . escapeshellarg(__DIR__ . '/livre-librivox.php') . " $U 487");
     ok(!is_dir("$livresDir/Alphonse Daudet - Contes du lundi") && Librivox::etat($U, 487) === null, 'annulé : rien ne reste');
 
+    // ── Radio-Canada OHdio (écoute en ligne seulement) ──────────────────────
+    echo "OHdio\n";
+    Ohdio::$site = getenv('OHDIO_SITE');
+    Ohdio::$validation = getenv('OHDIO_SITE') . '/validation';
+    ok(Ohdio::duree('PT4H22M50S') === 15770 && Ohdio::duree('PT45M') === 2700 && Ohdio::duree('x') === 0, 'durées ISO');
+    [$code, $j] = api('api/v2/livres.php?action=ohdio_chercher');
+    ok($code === 200 && $j['data']['total'] === 6 && $j['data']['disponible'] === true, 'catalogue : 6 livres');
+    ok(array_column(array_slice($j['data']['livres'], 0, 3), 'id') === [104, 102, 101]
+        && $j['data']['livres'][0]['vedette'] === true && $j['data']['livres'][2]['vedette'] === false, 'en vedette d\'abord, dans leur ordre');
+    $l = $j['data']['livres'][0];
+    ok($l['titre'] === 'Bonheur d’occasion' && $l['auteur'] === 'Gabrielle Roy' && $l['genre'] === 'Roman'
+        && str_ends_with($l['couverture'], '/2x3/bonheur-doccasion.jpg') && $l['livre_id'] === null, 'carte lue');
+    ok(Ohdio::chercher('hebert')['livres'][0]['id'] === 102, 'recherche sans accents (auteur)');
+    ok(Ohdio::chercher('soeurs')['livres'][0]['id'] === 101 && Ohdio::chercher('poesie')['livres'][0]['id'] === 106, 'par titre, par genre');
+    ok(Ohdio::chercher('roy kamouraska')['total'] === 0, 'tous les mots exigés');
+    [$code, $j] = api('api/v2/livres.php?action=ohdio_livre&id=102');
+    $f = $j['data'] ?? [];
+    ok($code === 200 && $f['auteur'] === 'Anne Hébert' && $f['lecteur'] === 'Une comédienne' && $f['duree'] === 6423
+        && str_contains($f['couverture'], '/q_auto,w_600/') && $f['livre_id'] === null, 'fiche OHdio');
+    ok(array_column($f['parties'], 'titre') === ['Introduction et partie 1', 'Partie 2'] && !isset($f['parties'][0]['media']),
+        'parties dans l\'ordre, médias gardés au serveur');
+    [$code, $j] = api('api/v2/livres.php?action=ohdio_livre&id=999');
+    ok($code === 404, 'livre inconnu : 404');
+
+    [$code, $j] = api('api/v2/livres.php?action=ohdio_ajouter', ['id' => 102]);
+    $oid = (int)($j['data']['livre_id'] ?? 0);
+    ok($code === 200 && $oid > 0, 'ajouté à mes livres');
+    [$code, $j] = api('api/v2/livres.php?action=detail&id=' . $oid);
+    $d = $j['data'] ?? [];
+    ok($d['source'] === 'ohdio' && $d['source_id'] === '102' && str_starts_with($d['couverture'], 'https://images.radio-canada.ca/'),
+        'livre OHdio : source, pochette de Radio-Canada');
+    ok(count($d['chapitres']) === 2 && $d['pistes'][0]['chemin'] === 'ohdio:501' && (int)$d['pistes'][1]['duree'] === 3723, 'pistes et chapitres');
+    ok($d['pistes'][0]['url'] === 'http://127.0.0.1:8098/hls/501/master.m3u8'
+        && $d['pistes'][0]['url_web'] === 'http://127.0.0.1:8098/hls/501/livre_128.aac', 'AAC entier : HLS + fichier pour le web');
+    ok($d['pistes'][1]['url'] === 'http://127.0.0.1:8098/hls/502/master.m3u8' && $d['pistes'][1]['url_web'] === null, 'segments .ts : HLS seulement');
+    ok(is_file(Ohdio::dossier() . '/flux/501.json'), 'flux gardés en cache');
+    api('api/v2/livres.php?action=progression', ['id' => $oid, 'piste' => 1, 'position' => 60, 'vitesse' => 1.25]);
+    [$code, $j] = api('api/v2/livres.php?action=ohdio_ajouter', ['id' => 102]);
+    ok(($j['data']['livre_id'] ?? 0) === $oid && Livres::detail($U, $oid)['progression']['position'] === 60.0, 'rajouté : même livre, progression gardée');
+    [$code, $j] = api('api/v2/livres.php?action=ohdio_chercher&q=kamouraska');
+    ok(($j['data']['livres'][0]['livre_id'] ?? null) === $oid, 'recherche : déjà dans mes livres');
+    Livres::scanner($U);
+    ok(Livres::detail($U, $oid) !== null, 'un scan ne retire pas un livre OHdio');
+    ok(count(array_filter(Livres::lister($U), fn($x) => $x['source'] === 'ohdio')) === 1, 'listé avec les autres');
+    [$code] = api('api/v2/livres.php?action=supprimer', ['id' => $oid]);
+    ok($code === 200 && Livres::detail($U, $oid) === null, 'retiré de mes livres');
+
     $db->prepare('DELETE FROM sessions WHERE id = ?')->execute([$jeton]);
     [$code] = api('api/v2/livres.php?action=lister');
     ok($code === 401, 'sans session : 401');
 } finally {
     proc_terminate($serveur);
     proc_terminate($faux);
+    proc_terminate($fauxOhdio);
     $log = (string)@file_get_contents("$tmp/php-s.log");
     if (preg_match('/(Warning|Notice|Deprecated|Fatal)/', $log)) {
         ok(false, "avertissements PHP côté serveur :\n" . $log);

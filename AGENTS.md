@@ -171,3 +171,22 @@ administrateur. GulliFY n'a pas de « données précieuses orphelines » : rien 
   titres). Android Auto : Bibliothèque → « Livres audio » (`LIVRE_<id>` jouable).
 - Essais : `scripts/test-livres.php` (base jetable, ffmpeg, faux LibriVox `scripts/test-librivox-faux.php`),
   `app/test/livres_test.dart`.
+
+## Livres de Radio-Canada OHdio (serveur 1.27.0, app 3.106.0)
+- ÉCOUTE EN LIGNE SEULEMENT (choix de Maxime) et pour toutes les installations : rien n'est copié sur le serveur ni
+  sur le téléphone. Un livre ajouté = une ligne `livres` `source = 'ohdio'` (`chemin` `ohdio/<id>`, `source_id` = id
+  OHdio, `couverture` = adresse publique) ; ses pistes ont `chemin = 'ohdio:<idMedia>'`, un chapitre par piste.
+  `Livres::scanner` ne les voit ni ne les retire ; `supprimer` les retire de la liste (rien d'autre).
+- `src/Ohdio.php` lit les PAGES de Radio-Canada (pas d'API publique) : catalogue = cartes de la catégorie
+  « Tous les livres » 1003063 (~360, une page) + ordre de « En vedette » 1011881, cache `DATA/cache/ohdio/catalogue.json`
+  1 jour (l'ancien sert si la page change ou tombe) ; fiche = JSON-LD `Audiobook` de la page du livre (`hasPart`, id de
+  média à la fin de l'adresse `…/<idMedia>-0`), n'importe quel slug marche. Flux : `services.radio-canada.ca/media/
+  validation/v2/?appCode=medianet…&tech=hls` → liste maîtresse (cache 7 j par média).
+- `detail` d'un livre OHdio ajoute `url` (HLS, Android/ExoPlayer) et `url_web` à chaque piste : le fichier AAC entier
+  quand la meilleure variante n'est qu'un fichier découpé par octets (livres récents, ~70 %), sinon null → le web
+  reprend la liste HLS (Safari, Chrome récent ; pas Firefox). Akamai et images.radio-canada.ca : CORS `*`.
+- API : `ohdio_chercher` (q, offset, max ≤ 500), `ohdio_livre` (parties sans id de média), `ohdio_ajouter` → `livre_id`.
+- App : « Trouver un livre » = `OhdioScreen` (`/livres/ohdio`, LibriVox en bouton), `OhdioFicheScreen`
+  (`/livres/ohdio/:id`) ; `GullifyAudioHandler.livrePisteUrl` choisit l'adresse ; pas de « Garder sur le téléphone ».
+- Essais : `scripts/test-livres.php` section « OHdio » (faux Radio-Canada `scripts/test-ohdio-faux.php`),
+  `app/test/livres_test.dart` groupe « OHdio ».

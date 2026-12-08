@@ -121,7 +121,8 @@ class Livres
         $trouves = $storage->isDir($racine) ? self::trouverLivres($storage, $racine, 0) : [];
 
         $existants = [];
-        $q = $db->prepare('SELECT id, cle, signature FROM livres WHERE user = ?');
+        // Les livres OHdio n'ont pas de fichiers : le scan ne les voit pas, ni ne les retire.
+        $q = $db->prepare("SELECT id, cle, signature FROM livres WHERE user = ? AND source <> 'ohdio'");
         $q->execute([$user]);
         foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) $existants[$r['cle']] = $r;
 
@@ -439,6 +440,17 @@ class Livres
         $livre['pistes'] = array_map(fn($r) => [
             'rang' => (int)$r['rang'], 'chemin' => $r['chemin'], 'titre' => $r['titre'], 'duree' => (float)$r['duree'],
         ], $p->fetchAll(PDO::FETCH_ASSOC));
+        // OHdio : chaque piste s'écoute chez Radio-Canada (HLS ; AAC entier pour le web).
+        if ($l['source'] === 'ohdio') {
+            require_once __DIR__ . '/Ohdio.php';
+            $flux = Ohdio::flux(array_map(fn($p) => substr($p['chemin'], strlen('ohdio:')), $livre['pistes']));
+            foreach ($livre['pistes'] as &$piste) {
+                $f = $flux[substr($piste['chemin'], strlen('ohdio:'))] ?? null;
+                $piste['url'] = $f['hls'] ?? null;
+                $piste['url_web'] = $f['aac'] ?? null;
+            }
+            unset($piste);
+        }
         $c = $db->prepare('SELECT rang, piste, debut, fin, titre FROM livre_chapitres WHERE livre_id = ? ORDER BY rang');
         $c->execute([$id]);
         $livre['chapitres'] = array_map(fn($r) => [
@@ -493,8 +505,10 @@ class Livres
             'source' => $l['source'],
             'source_id' => $l['source_id'],
             // Relative à la racine du serveur ; l'image demande la session (Bearer).
-            'couverture' => $l['couverture'] ? 'api/v2/livres.php?action=couverture&k=' . $l['cle']
-                . '&v=' . substr((string)$l['signature'], 0, 8) : null,
+            // (OHdio : l'adresse publique de Radio-Canada, telle quelle.)
+            'couverture' => !$l['couverture'] ? null : (str_starts_with((string)$l['couverture'], 'http')
+                ? $l['couverture']
+                : 'api/v2/livres.php?action=couverture&k=' . $l['cle'] . '&v=' . substr((string)$l['signature'], 0, 8)),
             'progression' => $prog,
         ];
     }
@@ -563,17 +577,22 @@ class Livres
 
     /**
      * Retire un livre téléchargé de LibriVox : ses fichiers (pistes, cover.jpg,
-     * livre.json), son dossier s'il est vide, son index. Les livres posés par la
+     * livre.json), son dossier s'il est vide, son index. Un livre OHdio : son
+     * entrée seulement (il n'a pas de fichiers). Les livres posés par la
      * personne (« fichiers ») ne sont jamais effacés d'ici.
      */
     public static function supprimerTelecharge(string $user, int $id): bool
     {
         self::assurerTables();
         $db = AppConfig::getDB();
-        $q = $db->prepare("SELECT * FROM livres WHERE id = ? AND user = ? AND source = 'librivox'");
+        $q = $db->prepare("SELECT * FROM livres WHERE id = ? AND user = ? AND source IN ('librivox', 'ohdio')");
         $q->execute([$id, $user]);
         $l = $q->fetch(PDO::FETCH_ASSOC);
         if (!$l) return false;
+        if ($l['source'] === 'ohdio') {
+            $db->prepare('DELETE FROM livres WHERE id = ?')->execute([$id]);
+            return true;
+        }
         $storage = StorageFactory::forUser($user);
         $base = rtrim($storage->getPathBase(), '/');
         $dossier = $base . '/' . $l['chemin'];
