@@ -12,6 +12,10 @@ Serveur de musique (PHP 8.2 + MySQL, sans framework) et app Flutter `app/` (APK 
   `historique.json` (exporté de `app/lib/changelog.dart` par `build-app.sh`). `public/download` et
   `public/app` sont montés dans le conteneur (override = lien vers `~/gullify-server/`) : ils suivent
   chaque version sans rebuild ; `index.php` et `assets/`, eux, sont dans l'image.
+  Depuis la refonte (déc. 2026) : Bootstrap 5.3.9 servi d'ici (`assets/vendor/`), styles dans
+  `assets/vitrine.css`, VRAIES captures dans `assets/captures/*.webp` (bibliothèque de la maison, accord
+  de Maxime ; `site.css` ne sert plus qu'à `confirmer-serveur.php`). Mettre la page en ligne =
+  `docker compose build app && docker compose up -d --no-deps --no-build app`.
 - Essais : `scripts/test-*.php`. Le contrat de gestion : `scripts/test-maison-gestion.php`, sur une base
   MySQL JETABLE seulement (il efface des comptes ; exige `TEST_JETABLE=oui`, voir son en-tête).
 
