@@ -8,6 +8,10 @@ Serveur de musique (PHP 8.2 + MySQL, sans framework) et app Flutter `app/` (APK 
 - Publication : `./build-app.sh "notes"` (APK + `version.json` sur download.gullify.app, puis le web),
   et pour le serveur : monter `VERSION`, puis `./scripts/publier-image.sh "notes"` (image + `serveur.json`).
   Toute commande qui lance Gradle passe par `flock ~/.verrou-gradle …`.
+- Vitrine (gullify.app, `public/index.php`) : « Nouveautés » lit `public/download/version.json` et
+  `historique.json` (exporté de `app/lib/changelog.dart` par `build-app.sh`). `public/download` et
+  `public/app` sont montés dans le conteneur (override = lien vers `~/gullify-server/`) : ils suivent
+  chaque version sans rebuild ; `index.php` et `assets/`, eux, sont dans l'image.
 - Essais : `scripts/test-*.php`. Le contrat de gestion : `scripts/test-maison-gestion.php`, sur une base
   MySQL JETABLE seulement (il efface des comptes ; exige `TEST_JETABLE=oui`, voir son en-tête).
 
