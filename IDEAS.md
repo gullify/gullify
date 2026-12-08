@@ -11,6 +11,13 @@
 
 ## En réflexion / à discuter
 
+- [ ] **Transcodage à la volée** (proposé le 2026-12-07, mis de côté par Maxime : pas d'avantage pour
+  l'instant). Bibliothèque de la maison = 99 % MP3 320 kb/s → Opus 128 ne gagne que ~60 % (9,6 → 3,8 Mo
+  par titre de 4 min) ; le vrai gain serait pour ceux qui ont du FLAC (85–90 %). Plan : `stream.php`
+  `?qualite=` → ffmpeg (Opus 96/128/192) converti au 1er passage et gardé en cache disque plafonné (garde le
+  Range / la recherche dans le titre) ; jamais « plus gros » que l'original ; réglage app : données mobiles
+  « Normale (128) », Wi-Fi « Origine », Android Auto = mobile, téléchargements réduits en option ;
+  Subsonic `maxBitRate`/`format` respectés. Normalisation et forme d'onde mesurées sur l'original.
 
 
 ## Réalisées
