@@ -8,6 +8,9 @@ class ReleaseNote {
 }
 
 const kChangelog = <ReleaseNote>[
+  ReleaseNote('3.106.1', [
+    'Livres audio : avec un serveur pas encore à jour, l\'app le dit (« mets-le à jour ») au lieu d\'afficher « Unexpected response (HTTP 200) ».',
+  ]),
   ReleaseNote('3.106.0', [
     'Livres audio : les livres de Radio-Canada OHdio (plus de 350, gratuits, d\'auteurs d\'ici lus par des comédiens) se trouvent d\'un tap dans « Trouver un livre », les livres en vedette d\'abord, avec une recherche par titre, auteur ou genre (serveur 1.27.0).',
     'Un livre OHdio s\'écoute en ligne seulement, directement chez Radio-Canada : rien ne se copie sur le serveur ni sur le téléphone. « Écouter » l\'ajoute à tes livres ; il se reprend où tu l\'avais laissé, comme les autres, au téléphone, en voiture et sur le web.',

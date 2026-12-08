@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../api/api_client.dart';
 import '../api/livres_repository.dart';
 import '../audio/audio_handler.dart';
 import '../state/livres.dart';
@@ -25,9 +26,27 @@ import 'shell_screen.dart';
 String? _couverture(WidgetRef ref, String? c) =>
     ref.read(livresRepositoryProvider).couvertureUrl(c);
 
+/// Un serveur d'avant les livres audio (1.26.0) ou d'avant OHdio (1.27.0) :
+/// le fichier manque (certaines installations répondent alors la page de
+/// l'app web, en 200) ou l'action est inconnue.
+bool serveurTropAncienPourLivres(Object e) =>
+    e is ApiException &&
+    (e.code == 'bad_response' ||
+        e.statusCode == 404 && e.code != 'not_found' ||
+        e.code == 'invalid_request' && e.message == 'Action inconnue');
+
+const _serveurTropAncien = 'Le serveur de ta maison est trop ancien pour les '
+    'livres audio : mets-le à jour (Paramètres → Infos du serveur).';
+
+String _texteErreur(Object e) {
+  if (serveurTropAncienPourLivres(e)) return _serveurTropAncien;
+  if (e is ApiException) return e.message;
+  return '$e'.replaceFirst('Exception: ', '');
+}
+
 void _erreur(BuildContext context, Object e) {
   ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(content: Text(e is Exception ? '$e'.replaceFirst('Exception: ', '') : 'Erreur : $e')),
+    SnackBar(content: Text(_texteErreur(e))),
   );
 }
 
@@ -76,7 +95,7 @@ class LivresScreen extends ConsumerWidget {
             children: [
               MascotEmpty(
                 message: 'Les livres ne répondent pas',
-                hint: '$e',
+                hint: _texteErreur(e),
                 action: FilledButton(
                   onPressed: () => ref.invalidate(livresProvider),
                   child: const Text('Réessayer'),
@@ -340,7 +359,7 @@ class LivreScreen extends ConsumerWidget {
       bottomNavigationBar: const DetailDock(),
       body: detail.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => MascotEmpty(message: 'Livre introuvable', hint: '$e'),
+        error: (e, _) => MascotEmpty(message: 'Livre introuvable', hint: _texteErreur(e)),
         data: (d) => RefreshIndicator(
           onRefresh: () => ref.refresh(livreDetailProvider(id).future),
           child: _Fiche(detail: d),
@@ -746,7 +765,7 @@ class _LibrivoxScreenState extends ConsumerState<LibrivoxScreen> {
                 child: Center(child: CircularProgressIndicator()),
               ),
             ],
-            error: (e, _) => [MascotEmpty(message: 'LibriVox ne répond pas', hint: '$e')],
+            error: (e, _) => [MascotEmpty(message: 'LibriVox ne répond pas', hint: _texteErreur(e))],
             data: (r) => [
               if (!r.catalogue)
                 Padding(
@@ -833,7 +852,7 @@ class LibrivoxFicheScreen extends ConsumerWidget {
       bottomNavigationBar: const DetailDock(),
       body: fiche.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => MascotEmpty(message: 'Livre introuvable', hint: '$e'),
+        error: (e, _) => MascotEmpty(message: 'Livre introuvable', hint: _texteErreur(e)),
         data: (l) {
           final livreId = travail?.livreId ?? l.livreId;
           return ListView(
@@ -1075,7 +1094,7 @@ class _OhdioScreenState extends ConsumerState<OhdioScreen> {
           if (resultats.hasError && r == null)
             MascotEmpty(
               message: 'OHdio ne répond pas',
-              hint: '${resultats.error}',
+              hint: _texteErreur(resultats.error!),
               action: FilledButton(
                 onPressed: () => ref.invalidate(ohdioRechercheProvider((_q, _max))),
                 child: const Text('Réessayer'),
@@ -1190,7 +1209,7 @@ class _OhdioFicheScreenState extends ConsumerState<OhdioFicheScreen> {
       bottomNavigationBar: const DetailDock(),
       body: fiche.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => MascotEmpty(message: 'Livre introuvable', hint: '$e'),
+        error: (e, _) => MascotEmpty(message: 'Livre introuvable', hint: _texteErreur(e)),
         data: (l) => ListView(
           padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 24),
           children: [

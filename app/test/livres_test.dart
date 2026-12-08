@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gullify/api/api_client.dart';
 import 'package:gullify/api/livres_repository.dart';
 import 'package:gullify/audio/audio_handler.dart';
+import 'package:gullify/screens/livres_screen.dart' show serveurTropAncienPourLivres;
 import 'package:gullify/state/livres.dart';
 import 'package:gullify/state/player.dart';
 
@@ -244,6 +245,15 @@ void main() {
       expect(d.pistes.single.url, 'u');
       expect(d.pistes.single.urlWeb, isNull);
     });
+  });
+
+  test('un serveur d\'avant les livres se reconnaît', () {
+    // Certaines installations répondent la page de l'app web (200) à un fichier absent.
+    expect(serveurTropAncienPourLivres(ApiException('bad_response', 'x', statusCode: 200)), isTrue);
+    expect(serveurTropAncienPourLivres(ApiException('invalid_request', 'Action inconnue')), isTrue);
+    expect(serveurTropAncienPourLivres(ApiException('network', 'x', statusCode: 404)), isTrue);
+    expect(serveurTropAncienPourLivres(ApiException('not_found', 'Livre introuvable', statusCode: 404)), isFalse);
+    expect(serveurTropAncienPourLivres(ApiException('network', 'délai')), isFalse);
   });
 
   group('lecteur', () {
