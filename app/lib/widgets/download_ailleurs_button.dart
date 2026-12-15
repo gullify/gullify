@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../audio/audio_handler.dart';
 import '../state/yt_downloads.dart';
 import 'download_confirm.dart';
+import 'erreur_lisible.dart';
 
 /// Ce qu'il faut pour télécharger le titre d'ailleurs que joue le lecteur
 /// (YouTube Music ou Bandcamp, lancé de la recherche ou par la lecture
@@ -140,7 +141,7 @@ class DownloadAilleursButton extends ConsumerWidget {
       );
     } catch (e) {
       messenger.showSnackBar(
-        SnackBar(content: Text('Échec du démarrage : $e')),
+        SnackBar(content: Text(messageLisible(e, contexte: 'Téléchargement non lancé'))),
       );
     }
   }

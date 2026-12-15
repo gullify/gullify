@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../models/song_chords.dart';
 import '../state/library.dart';
 import 'tuner_sheet.dart';
+import 'erreur_lisible.dart';
 
 /// Feuille « Accords » du lecteur : la grille guitare du titre en cours,
 /// transposable, avec défilement automatique et diagrammes de doigté.
@@ -33,7 +34,7 @@ void showChordsSheet(BuildContext context, String? filePath) {
                       const Center(child: CircularProgressIndicator()),
                   error: (e, _) => _Empty(
                     message: 'Accords indisponibles pour le moment',
-                    detail: '$e',
+                    detail: messageLisible(e),
                   ),
                   data: (result) => result.chords == null
                       ? _Empty(

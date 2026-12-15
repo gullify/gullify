@@ -11,6 +11,7 @@ import '../state/auth.dart';
 import '../state/server_info.dart';
 import '../state/server_update.dart';
 import 'settings_screen.dart' show formatBytes;
+import '../widgets/erreur_lisible.dart';
 
 /// Infos du serveur : espace disque restant, poids de la musique et des
 /// données, taille de la bibliothèque et de la base, versions.
@@ -41,7 +42,7 @@ class ServerInfoScreen extends ConsumerWidget {
       body: info.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => _ErrorView(
-          message: '$e',
+          message: messageLisible(e),
           onRetry: () => ref.invalidate(serverInfoProvider),
         ),
         data: (data) => RefreshIndicator(
@@ -473,7 +474,7 @@ class _UpdateCardState extends ConsumerState<_UpdateCard> {
     } catch (e) {
       setState(() {
         _demandee = false;
-        _erreur = '$e';
+        _erreur = messageLisible(e);
       });
     }
   }
@@ -523,7 +524,7 @@ class _UpdateCardState extends ConsumerState<_UpdateCard> {
           loading: () => const [_LigneDiscrete('Je regarde…')],
           // Le provider ne tombe plus en panne quand le serveur se tait (voir
           // serverUpdateProvider) ; ceci ne couvre donc qu'un imprévu.
-          error: (e, _) => [_LigneDiscrete('État inconnu : $e')],
+          error: (e, _) => [_LigneDiscrete(messageLisible(e, contexte: 'État inconnu'))],
           data: (maj) => _contenu(context, maj),
         ),
         if (_erreur != null) ...[

@@ -5,6 +5,7 @@ import '../../api/api_client.dart';
 import '../../api/music_root_repository.dart';
 import '../../state/music_root.dart';
 import '../../state/server_update.dart';
+import '../../widgets/erreur_lisible.dart';
 
 /// Choisir où est la musique, sur la machine.
 ///
@@ -108,7 +109,7 @@ class _MusicRootScreenState extends ConsumerState<MusicRootScreen> {
       navigator.pop();
     } catch (e) {
       if (mounted) setState(() => _envoi = false);
-      messenger.showSnackBar(SnackBar(content: Text('Refusé : $e')));
+      messenger.showSnackBar(SnackBar(content: Text(messageLisible(e, contexte: 'Refusé'))));
     }
   }
 
@@ -125,7 +126,7 @@ class _MusicRootScreenState extends ConsumerState<MusicRootScreen> {
           'plus. Mets-le à jour depuis Infos du serveur, puis reviens ici.';
     }
     if (e is ApiException && e.code == 'compagnon_absent') return e.message;
-    return '$e';
+    return messageLisible(e);
   }
 
   @override

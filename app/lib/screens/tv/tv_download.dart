@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../api/yt_downloads_repository.dart';
 import '../../state/yt_downloads.dart';
 import 'tv_kit.dart';
+import '../../widgets/erreur_lisible.dart';
 
 /// Confirmation avant de lancer un téléchargement depuis YouTube.
 ///
@@ -231,6 +232,6 @@ Future<String?> tvStartDownload(
     }
     return null;
   } catch (e) {
-    return 'Échec du démarrage : $e';
+    return messageLisible(e, contexte: 'Téléchargement non lancé');
   }
 }

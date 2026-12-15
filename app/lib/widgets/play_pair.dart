@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/song.dart';
 import '../state/player.dart';
 import 'glass_kit.dart';
+import 'erreur_lisible.dart';
 
 /// « Tout lire » et l'aléatoire, côte à côte, au-dessus d'une collection.
 ///
@@ -50,7 +51,7 @@ class _PaireDeLectureState extends ConsumerState<PaireDeLecture> {
       }
       await ref.read(playerActionsProvider).playSongs(songs);
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Erreur : $e')));
+      messenger.showSnackBar(SnackBar(content: Text(messageLisible(e))));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

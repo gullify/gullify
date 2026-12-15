@@ -7,6 +7,7 @@ import '../widgets/glass_kit.dart';
 import '../widgets/mascot_empty.dart';
 import '../widgets/song_menu.dart';
 import '../widgets/song_tile.dart';
+import '../widgets/erreur_lisible.dart';
 
 /// Onglet « Favoris » : titre + Lecture / aléatoire, liste des titres aimés.
 class FavoritesScreen extends ConsumerWidget {
@@ -39,7 +40,7 @@ class FavoritesScreen extends ConsumerWidget {
               child: favorites.when(
                 loading: () =>
                     const Center(child: CircularProgressIndicator()),
-                error: (e, _) => Center(child: Text('Erreur: $e')),
+                error: (e, _) => ErreurMouette(erreur: e, onReessayer: () => ref.invalidate(allFavoritesProvider)),
                 data: (songs) {
                   if (songs.isEmpty) {
                     return const MascotEmpty(

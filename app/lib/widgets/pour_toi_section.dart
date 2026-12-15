@@ -8,6 +8,7 @@ import '../state/player.dart';
 import '../state/pour_toi.dart';
 import 'album_card.dart' show kArtShadow;
 import 'artwork.dart';
+import 'erreur_lisible.dart';
 
 /// « Pour toi » sur l'accueil : les mix, les découvertes de la semaine, ce qui
 /// tourne en boucle, les perles oubliées, le mix du moment — puis les
@@ -136,7 +137,7 @@ class _RayonCardState extends ConsumerState<RayonCard> {
           .read(playerActionsProvider)
           .playRecos(melangerPourLancer(detail.titres));
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Échec : $e')));
+      messenger.showSnackBar(SnackBar(content: Text(messageLisible(e))));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

@@ -9,6 +9,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../state/player.dart';
 import '../state/videos.dart';
+import '../widgets/erreur_lisible.dart';
 
 /// Lecture d'une vidéo (clip, concert, live).
 ///
@@ -67,7 +68,7 @@ class _VideoWatchScreenState extends ConsumerState<VideoWatchScreen> {
       _scheduleHide();
     } catch (e) {
       await controller.dispose();
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = messageLisible(e));
     }
   }
 

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../api/api_client.dart';
 import '../api/library_repository.dart';
 import '../models/album.dart';
 import '../models/song.dart';
@@ -17,6 +16,7 @@ import 'shell_screen.dart';
 import '../widgets/share_sheet.dart';
 import '../widgets/song_menu.dart';
 import '../widgets/song_tile.dart';
+import '../widgets/erreur_lisible.dart';
 
 class AlbumScreen extends ConsumerWidget {
   const AlbumScreen({super.key, required this.albumId});
@@ -35,7 +35,7 @@ class AlbumScreen extends ConsumerWidget {
       bottomNavigationBar: const DetailDock(),
       body: detail.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Erreur: $e')),
+        error: (e, _) => ErreurMouette(erreur: e, onReessayer: () => ref.invalidate(albumDetailProvider(albumId))),
         data: (d) => ListView(
           padding: const EdgeInsets.only(bottom: 24),
           children: [
@@ -225,7 +225,7 @@ void _albumMenu(BuildContext context, WidgetRef ref, Album album) {
                   );
                 }
               } catch (e) {
-                messenger.showSnackBar(SnackBar(content: Text('Échec : $e')));
+                messenger.showSnackBar(SnackBar(content: Text(messageLisible(e))));
               }
             },
           ),
@@ -384,7 +384,7 @@ class _AlbumNamesDialogState extends State<_AlbumNamesDialog> {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = e is ApiException ? e.message : '$e';
+        _error = messageLisible(e);
       });
     }
   }

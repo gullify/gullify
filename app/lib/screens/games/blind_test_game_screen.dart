@@ -13,6 +13,7 @@ import '../../widgets/glass_box.dart';
 import '../../widgets/glass_kit.dart';
 import 'game_fx.dart';
 import 'game_kit.dart';
+import '../../widgets/erreur_lisible.dart';
 
 /// « Blind test » : dix extraits, quatre réponses, quinze secondes. Plus la
 /// réponse tombe vite, plus elle rapporte.
@@ -101,7 +102,7 @@ class _BlindTestGameScreenState extends ConsumerState<BlindTestGameScreen> {
       if (!mounted) return;
       setState(() {
         _phase = _Phase.empty;
-        _error = '$e';
+        _error = messageLisible(e);
       });
     }
   }

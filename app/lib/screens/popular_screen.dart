@@ -7,6 +7,7 @@ import '../widgets/glass_kit.dart';
 import 'shell_screen.dart';
 import '../widgets/song_menu.dart';
 import '../widgets/song_tile.dart';
+import '../widgets/erreur_lisible.dart';
 
 /// Liste complète des titres les plus écoutés (90 derniers jours), avec
 /// « Lecture » et « Lecture aléatoire ».
@@ -22,7 +23,7 @@ class PopularScreen extends ConsumerWidget {
       bottomNavigationBar: const DetailDock(),
       body: popular.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Erreur: $e')),
+        error: (e, _) => ErreurMouette(erreur: e, onReessayer: () => ref.invalidate(popularSongsProvider)),
         data: (songs) {
           if (songs.isEmpty) {
             return const Center(child: Text('Rien pour l\'instant'));

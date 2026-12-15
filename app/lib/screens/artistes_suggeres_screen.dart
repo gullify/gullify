@@ -6,6 +6,7 @@ import '../api/pour_toi_repository.dart';
 import '../state/library.dart';
 import '../state/pour_toi.dart';
 import '../widgets/artwork.dart';
+import '../widgets/erreur_lisible.dart';
 
 /// Accueil → Découvrir → « Artistes suggérés » : d'abord les artistes qu'on a
 /// dit aimer dans « Tes artistes » sans les avoir encore dans la
@@ -35,7 +36,7 @@ class _ArtistesSuggeresScreenState
     } catch (e) {
       if (!mounted) return;
       setState(() => _niveaux[b.cle] = avant);
-      messenger.showSnackBar(SnackBar(content: Text('Échec : $e')));
+      messenger.showSnackBar(SnackBar(content: Text(messageLisible(e))));
     }
   }
 

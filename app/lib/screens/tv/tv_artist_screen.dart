@@ -6,6 +6,7 @@ import '../../models/song.dart';
 import '../../state/library.dart';
 import '../../state/player.dart';
 import 'tv_kit.dart';
+import '../../widgets/erreur_lisible.dart';
 
 /// Un artiste : un bandeau, ses albums en rangée, ses titres phares dessous.
 class TvArtistScreen extends ConsumerWidget {
@@ -23,8 +24,8 @@ class TvArtistScreen extends ConsumerWidget {
       child: detail.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => TvEmpty(
-          message: 'Artiste injoignable',
-          hint: '$e',
+          message: lireErreur(e).titre,
+          hint: lireErreur(e).indice,
           icon: Icons.cloud_off_rounded,
         ),
         data: (d) => ListView(

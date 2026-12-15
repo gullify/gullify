@@ -7,6 +7,7 @@ import '../api/yt_downloads_repository.dart';
 import '../state/yt_downloads.dart';
 import '../widgets/artwork.dart';
 import '../widgets/download_confirm.dart';
+import '../widgets/erreur_lisible.dart';
 
 /// Ajout de musique depuis YouTube Music : recherche d'albums, lien collé
 /// (YouTube ou Bandcamp) + suivi de la file de téléchargement du serveur
@@ -66,7 +67,7 @@ class _YtDownloadsScreenState extends ConsumerState<YtDownloadsScreen>
       _tabs.animateTo(1);
     } catch (e) {
       messenger.showSnackBar(
-        SnackBar(content: Text('Échec du démarrage : $e')),
+        SnackBar(content: Text(messageLisible(e, contexte: 'Téléchargement non lancé'))),
       );
     }
   }
@@ -87,7 +88,7 @@ class _YtDownloadsScreenState extends ConsumerState<YtDownloadsScreen>
     } catch (e) {
       if (mounted) Navigator.pop(context);
       messenger.showSnackBar(
-        SnackBar(content: Text("Impossible de résoudre l'album : $e")),
+        SnackBar(content: Text(messageLisible(e, contexte: "Impossible de résoudre l'album"))),
       );
       return;
     }
@@ -126,7 +127,7 @@ class _YtDownloadsScreenState extends ConsumerState<YtDownloadsScreen>
       _tabs.animateTo(1);
     } catch (e) {
       messenger.showSnackBar(
-        SnackBar(content: Text('Échec du démarrage : $e')),
+        SnackBar(content: Text(messageLisible(e, contexte: 'Téléchargement non lancé'))),
       );
     }
   }
@@ -259,7 +260,7 @@ class _AlbumResults extends ConsumerWidget {
     if (albums == null) {
       return results.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Erreur : $e')),
+        error: (e, _) => ErreurMouette(erreur: e, onReessayer: () => ref.invalidate(ytSearchResultsProvider)),
         data: (_) => const SizedBox.shrink(),
       );
     }
@@ -326,7 +327,7 @@ class _QueueTab extends ConsumerWidget {
       onRefresh: () => ref.read(ytQueueProvider.notifier).refresh(),
       child: queue.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Erreur : $e')),
+        error: (e, _) => ErreurMouette(erreur: e, onReessayer: () => ref.invalidate(ytQueueProvider)),
         data: (items) => items.isEmpty
             ? ListView(
                 children: const [

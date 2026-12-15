@@ -12,6 +12,7 @@ import '../widgets/glass_box.dart';
 import '../widgets/glass_kit.dart';
 import '../widgets/mascot_empty.dart';
 import 'shell_screen.dart';
+import '../widgets/erreur_lisible.dart';
 
 /// « Découvrir sur Bandcamp » (idée #111) : un genre, puis l'un de ses
 /// sous-genres, puis ses nouveautés, un tirage au hasard ou ses meilleures
@@ -185,7 +186,7 @@ class _BandcampPlaylistScreenState
             startIndex: startIndex,
           );
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Lecture impossible : $e')));
+      messenger.showSnackBar(SnackBar(content: Text(messageLisible(e, contexte: 'Lecture impossible'))));
     }
   }
 

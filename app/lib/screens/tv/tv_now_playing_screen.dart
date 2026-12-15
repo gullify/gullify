@@ -13,6 +13,7 @@ import '../../state/library.dart';
 import '../../state/player.dart';
 import '../../widgets/lyrics_sheet.dart';
 import 'tv_kit.dart';
+import '../../widgets/erreur_lisible.dart';
 
 /// L'écran de lecture, plein cadre.
 ///
@@ -233,7 +234,7 @@ class _LyricsPanelState extends ConsumerState<_LyricsPanel> {
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (e, _) => TvEmpty(
             message: 'Paroles introuvables',
-            hint: '$e',
+            hint: messageLisible(e),
             icon: Icons.lyrics_outlined,
           ),
           data: (text) => (text == null || text.trim().isEmpty)

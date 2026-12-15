@@ -8,6 +8,11 @@ class ReleaseNote {
 }
 
 const kChangelog = <ReleaseNote>[
+  ReleaseNote('3.107.0', [
+    'Quand la maison ne répond pas, l\'écran montre la mouette, le dit en mots simples (« La maison ne répond pas — vérifie qu\'elle est allumée ») et propose « Réessayer », au lieu d\'un message technique en anglais. Partout : accueil, bibliothèque, albums, artistes, playlists, recherche, radios, paroles, télé.',
+    'Si c\'est le téléphone qui n\'a pas de réseau, l\'app le dit plutôt : « Ton téléphone n\'a pas de réseau ».',
+    'Les petits messages du bas de l\'écran parlent aussi simplement : « Téléchargement non lancé : la maison ne répond pas. »',
+  ]),
   ReleaseNote('3.106.1', [
     'Livres audio : avec un serveur pas encore à jour, l\'app le dit (« mets-le à jour ») au lieu d\'afficher « Unexpected response (HTTP 200) ».',
   ]),

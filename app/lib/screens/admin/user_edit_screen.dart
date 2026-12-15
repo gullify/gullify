@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../api/admin_repository.dart';
 import '../../state/admin.dart';
 import '../../state/auth.dart';
+import '../../widgets/erreur_lisible.dart';
 
 /// La fiche d'un compte : mot de passe, dossier de musique, rôle, accès, et
 /// le stockage (local ou SFTP). [user] nul = création.
@@ -81,7 +82,7 @@ class _AdminUserScreenState extends ConsumerState<AdminUserScreen> {
       if (done != null) messenger.showSnackBar(SnackBar(content: Text(done)));
       if (pop && mounted) router.pop();
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('$e')));
+      messenger.showSnackBar(SnackBar(content: Text(messageLisible(e))));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

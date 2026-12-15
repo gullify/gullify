@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../state/karaoke.dart';
 import '../state/library.dart';
 import '../state/player.dart';
+import 'erreur_lisible.dart';
 
 /// Feuille « Paroles » du lecteur : le texte du titre en cours, défilant au
 /// rythme de la lecture quand il est horodaté (format LRC).
@@ -79,7 +80,11 @@ class CurrentLyrics extends ConsumerWidget {
                     .when(
                       loading: () =>
                           const Center(child: CircularProgressIndicator()),
-                      error: (e, _) => Center(child: Text('Erreur: $e')),
+                      error: (e, _) => ErreurMouette(
+                        erreur: e,
+                        onReessayer: () =>
+                            ref.invalidate(lyricsProvider(filePath)),
+                      ),
                       data: (text) => text == null
                           ? const Center(child: Text('Aucunes paroles trouvées'))
                           : LyricsView(text: text, controller: controller),

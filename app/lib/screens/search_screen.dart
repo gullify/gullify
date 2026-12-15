@@ -20,6 +20,7 @@ import '../widgets/glass_kit.dart';
 import '../widgets/song_menu.dart';
 import '../widgets/song_tile.dart';
 import 'maisons_amies_screen.dart';
+import '../widgets/erreur_lisible.dart';
 
 /// Onglet « Recherche » : champ en verre, et trois sources au choix —
 /// « Bibliothèque » (recherche locale), « YouTube » et « Bandcamp » (albums,
@@ -105,7 +106,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       // (« tout disparaît, juste le fond »).
       if (mounted) Navigator.of(context, rootNavigator: true).pop();
       messenger.showSnackBar(
-        SnackBar(content: Text("Impossible de résoudre l'album : $e")),
+        SnackBar(content: Text(messageLisible(e, contexte: "Impossible de résoudre l'album"))),
       );
       return;
     }
@@ -142,7 +143,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       _notifyStarted(messenger, resolved.title);
     } catch (e) {
       messenger.showSnackBar(
-        SnackBar(content: Text('Échec du démarrage : $e')),
+        SnackBar(content: Text(messageLisible(e, contexte: 'Téléchargement non lancé'))),
       );
     }
   }
@@ -188,7 +189,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       _notifyStarted(messenger, song.title);
     } catch (e) {
       messenger.showSnackBar(
-        SnackBar(content: Text('Échec du démarrage : $e')),
+        SnackBar(content: Text(messageLisible(e, contexte: 'Téléchargement non lancé'))),
       );
     }
   }
@@ -415,7 +416,13 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final songLimit = ref.watch(searchLocalLimitProvider);
     return results.when(
       loading: () => const [_LoadingRow()],
-      error: (e, _) => [_MessageRow('Erreur : $e')],
+      error: (e, _) => [
+        ErreurMouette(
+          erreur: e,
+          onReessayer: () => ref.invalidate(searchResultsProvider),
+          compacte: true,
+        ),
+      ],
       data: (r) {
         if (r.isEmpty) {
           return [
@@ -516,7 +523,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     );
     return albumsAsync.when(
       loading: () => [header, const _LoadingRow()],
-      error: (e, _) => [header, _MessageRow('Erreur : $e')],
+      error: (e, _) => [header, _MessageRow(messageLisible(e))],
       data: (albums) {
         if (albums.isEmpty) {
           return [
@@ -724,7 +731,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       _notifyStarted(messenger, song.title);
     } catch (e) {
       messenger.showSnackBar(
-        SnackBar(content: Text('Échec du démarrage : $e')),
+        SnackBar(content: Text(messageLisible(e, contexte: 'Téléchargement non lancé'))),
       );
     }
   }
@@ -751,7 +758,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     );
     return albumsAsync.when(
       loading: () => [header, const _LoadingRow()],
-      error: (e, _) => [header, _MessageRow('Erreur : $e')],
+      error: (e, _) => [header, _MessageRow(messageLisible(e))],
       data: (albums) {
         if (albums.isEmpty) {
           return [

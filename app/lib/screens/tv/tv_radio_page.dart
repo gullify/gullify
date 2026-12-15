@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../state/player.dart';
 import '../../state/radio.dart';
 import 'tv_kit.dart';
+import '../../widgets/erreur_lisible.dart';
 
 /// Les radios : une grille de logos, un appui pour lancer le flux.
 ///
@@ -22,8 +23,8 @@ class TvRadioPage extends ConsumerWidget {
       child: stations.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => TvEmpty(
-          message: 'Radios injoignables',
-          hint: '$e',
+          message: lireErreur(e).titre,
+          hint: lireErreur(e).indice,
           icon: Icons.cloud_off_rounded,
         ),
         data: (list) => list.isEmpty

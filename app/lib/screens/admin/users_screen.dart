@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../api/admin_repository.dart';
 import '../../state/admin.dart';
 import '../../state/auth.dart';
+import '../../widgets/erreur_lisible.dart';
 
 /// Les comptes du serveur : qui existe, qui est administrateur, qui est
 /// suspendu, et où chacun range sa musique.
@@ -37,7 +38,7 @@ class AdminUsersScreen extends ConsumerWidget {
       body: users.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => _Error(
-          message: '$e',
+          message: messageLisible(e),
           onRetry: () => ref.invalidate(adminUsersProvider),
         ),
         data: (list) => RefreshIndicator(

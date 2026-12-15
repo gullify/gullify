@@ -12,6 +12,7 @@ import '../widgets/glass_box.dart';
 import '../widgets/glass_kit.dart';
 import '../widgets/mascot_empty.dart';
 import 'shell_screen.dart';
+import '../widgets/erreur_lisible.dart';
 
 /// « Podcasts » (idée #112) : une recherche, ses abonnements, et un palmarès
 /// par catégorie pour en découvrir.
@@ -514,7 +515,7 @@ class _PodcastSubscribeButtonState
         ),
       ));
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Échec : $e')));
+      messenger.showSnackBar(SnackBar(content: Text(messageLisible(e))));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/song.dart';
 import '../state/player.dart';
 import '../state/pour_toi.dart';
+import 'erreur_lisible.dart';
 
 /// Un titre de la bibliothèque du serveur (ni maison amie, ni dossier local) :
 /// le seul qui ait une radio et qu'on puisse écarter.
@@ -34,7 +35,7 @@ Future<void> startSongRadio(
     }
     await ref.read(playerActionsProvider).playRecos(recos);
   } catch (e) {
-    messenger.showSnackBar(SnackBar(content: Text('Radio impossible : $e')));
+    messenger.showSnackBar(SnackBar(content: Text(messageLisible(e, contexte: 'Radio impossible'))));
   }
 }
 
@@ -69,6 +70,6 @@ Future<void> rejectFromRecos(
       ),
     );
   } catch (e) {
-    messenger.showSnackBar(SnackBar(content: Text('Échec : $e')));
+    messenger.showSnackBar(SnackBar(content: Text(messageLisible(e))));
   }
 }

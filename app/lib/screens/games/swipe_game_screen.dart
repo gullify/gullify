@@ -14,6 +14,7 @@ import '../../widgets/glass_box.dart';
 import '../../widgets/glass_kit.dart';
 import 'game_fx.dart';
 import 'game_kit.dart';
+import '../../widgets/erreur_lisible.dart';
 
 /// « Défricheur » : trente secondes d'un titre jamais écouté, on garde ou on
 /// passe. Ce qu'on garde rejoint la playlist du même nom — de quoi enfin
@@ -141,7 +142,7 @@ class _SwipeGameScreenState extends ConsumerState<SwipeGameScreen>
       if (!mounted) return;
       setState(() {
         _phase = _Phase.empty;
-        _error = '$e';
+        _error = messageLisible(e);
       });
     }
   }
@@ -241,7 +242,7 @@ class _SwipeGameScreenState extends ConsumerState<SwipeGameScreen>
       } catch (e) {
         // La récolte est perdue pour la playlist, pas la partie : on le dit
         // au lieu de faire croire que tout est rangé.
-        if (mounted) setState(() => _saveError = '$e');
+        if (mounted) setState(() => _saveError = messageLisible(e));
       }
     }
     if (!mounted) return;

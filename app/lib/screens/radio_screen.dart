@@ -9,6 +9,7 @@ import '../widgets/artwork.dart';
 import '../widgets/glass_box.dart';
 import '../widgets/glass_kit.dart';
 import '../widgets/mascot_empty.dart';
+import '../widgets/erreur_lisible.dart';
 
 /// Onglet « Radio » : liste des web radios (lecture au tap, favoris),
 /// ajout / édition / suppression des stations, et mode de sélection multiple
@@ -64,7 +65,7 @@ class _RadioScreenState extends ConsumerState<RadioScreen> {
       ref.invalidate(radioStationsProvider);
       _exitSelection();
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Échec : $e')));
+      messenger.showSnackBar(SnackBar(content: Text(messageLisible(e))));
     }
   }
 
@@ -76,7 +77,7 @@ class _RadioScreenState extends ConsumerState<RadioScreen> {
       await ref.read(radioRepositoryProvider).remove(s.id);
       ref.invalidate(radioStationsProvider);
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Échec : $e')));
+      messenger.showSnackBar(SnackBar(content: Text(messageLisible(e))));
     }
   }
 
@@ -136,7 +137,7 @@ class _RadioScreenState extends ConsumerState<RadioScreen> {
                 'liste'),
       ));
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Échec : $e')));
+      messenger.showSnackBar(SnackBar(content: Text(messageLisible(e))));
     }
   }
 
@@ -396,9 +397,9 @@ class _RadioScreenState extends ConsumerState<RadioScreen> {
                   ),
                 ],
                 error: (e, _) => [
-                  Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: Center(child: Text('Erreur: $e')),
+                  ErreurMouette(
+                    erreur: e,
+                    onReessayer: () => ref.invalidate(radioStationsProvider),
                   ),
                 ],
                 data: (list) {

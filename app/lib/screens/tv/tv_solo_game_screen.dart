@@ -18,6 +18,7 @@ import '../../state/playlists.dart';
 import '../games/game_fx.dart';
 import '../games/game_kit.dart';
 import 'tv_kit.dart';
+import '../../widgets/erreur_lisible.dart';
 
 /// Les jeux, en solo, sur le téléviseur.
 ///
@@ -1762,7 +1763,7 @@ class _SwipeGameState extends ConsumerState<_SwipeGame> {
       } catch (e) {
         // La récolte est perdue pour la playlist, pas la partie : on le dit
         // plutôt que de laisser croire que tout est rangé.
-        if (mounted) setState(() => _saveError = '$e');
+        if (mounted) setState(() => _saveError = messageLisible(e));
       }
     }
     if (!mounted) return;

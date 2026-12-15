@@ -11,6 +11,7 @@ import '../state/pour_toi.dart';
 import '../widgets/artwork.dart';
 import '../widgets/champ_de_bulles.dart';
 import '../widgets/pour_toi_actions.dart';
+import '../widgets/erreur_lisible.dart';
 
 /// « Tes artistes », à la manière des bulles de Spotify : un toucher pour
 /// aimer, deux pour adorer, un troisième pour retirer. Aimer (ou adorer) une
@@ -117,7 +118,7 @@ class _ArtistesBullesScreenState extends ConsumerState<ArtistesBullesScreen> {
       setState(() => _remplacer(b.cle, avant));
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('Échec : $e')));
+      ).showSnackBar(SnackBar(content: Text(messageLisible(e))));
       return;
     }
     // Aimée ou adorée — même une bulle choisie avant cette visite : ses

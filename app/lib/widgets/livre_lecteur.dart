@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../audio/audio_handler.dart';
 import '../state/livres.dart';
 import '../state/player.dart';
+import 'erreur_lisible.dart';
 
 /// Les commandes du lecteur propres aux livres audio (app 3.105.0) : reculer
 /// de 15 s, avancer de 30 s, la vitesse du livre, ses chapitres.
@@ -171,7 +172,7 @@ Future<void> showChapitresLivre(BuildContext context, int livreId) =>
             final scheme = Theme.of(context).colorScheme;
             return detail.when(
               loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, _) => Center(child: Text('Chapitres introuvables : $e')),
+              error: (e, _) => ErreurMouette(erreur: e, onReessayer: () => ref.invalidate(livreDetailProvider(livreId))),
               data: (d) => ListView.builder(
                 controller: controleur,
                 itemCount: d.chapitres.length,

@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import '../api/videos_repository.dart';
 import '../state/videos.dart';
 import '../widgets/glass_box.dart';
+import '../widgets/erreur_lisible.dart';
 
 /// Onglet « Vidéos » : chercher des clips, des concerts et des lives sur
 /// YouTube, les regarder tout de suite (le serveur relaie le flux) ou les
@@ -57,7 +58,7 @@ class _VideosScreenState extends ConsumerState<VideosScreen> {
         SnackBar(content: Text('Téléchargement lancé : ${video.title}')),
       );
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Échec : $e')));
+      messenger.showSnackBar(SnackBar(content: Text(messageLisible(e))));
     }
   }
 
@@ -88,7 +89,7 @@ class _VideosScreenState extends ConsumerState<VideosScreen> {
       await ref.read(videosRepositoryProvider).delete(video.id);
       ref.invalidate(videoLibraryProvider);
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Échec : $e')));
+      messenger.showSnackBar(SnackBar(content: Text(messageLisible(e))));
     }
   }
 
@@ -157,7 +158,7 @@ class _VideosScreenState extends ConsumerState<VideosScreen> {
       const _Header('Sur YouTube'),
       ...results.when(
         loading: () => const [_Loading()],
-        error: (e, _) => [_Message('Recherche impossible : $e')],
+        error: (e, _) => [_Message(messageLisible(e, contexte: 'Recherche impossible'))],
         data: (list) => list.isEmpty
             ? const [_Message('Aucune vidéo trouvée')]
             : [
@@ -197,7 +198,7 @@ class _VideosScreenState extends ConsumerState<VideosScreen> {
     const _Header('Sur le serveur'),
     ...library.when(
       loading: () => const [_Loading()],
-      error: (e, _) => [_Message('Vidéothèque indisponible : $e')],
+      error: (e, _) => [_Message(messageLisible(e, contexte: 'Vidéothèque indisponible'))],
       data: (list) => list.isEmpty
           ? const [
               _Message(

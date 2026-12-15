@@ -6,6 +6,7 @@ import '../api/notifications_repository.dart';
 import '../state/notifications.dart';
 import '../widgets/glass_box.dart';
 import '../widgets/mascot_empty.dart';
+import '../widgets/erreur_lisible.dart';
 
 /// Le carnet d'idées vit sous les paramètres — c'est là que mènent les
 /// notifications de Claude.
@@ -95,7 +96,7 @@ class NotificationsScreen extends ConsumerWidget {
       ),
       body: page.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Erreur: $e')),
+        error: (e, _) => ErreurMouette(erreur: e, onReessayer: () => ref.invalidate(notificationsProvider)),
         data: (p) {
           if (p.items.isEmpty) {
             return const MascotEmpty(message: 'Aucune notification');

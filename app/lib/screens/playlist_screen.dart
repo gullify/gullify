@@ -11,6 +11,7 @@ import 'shell_screen.dart';
 import '../widgets/song_menu.dart';
 import '../widgets/song_tile.dart';
 import '../widgets/mascot_empty.dart';
+import '../widgets/erreur_lisible.dart';
 
 class PlaylistScreen extends ConsumerWidget {
   const PlaylistScreen({
@@ -59,7 +60,7 @@ class PlaylistScreen extends ConsumerWidget {
       ),
       body: entries.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Erreur: $e')),
+        error: (e, _) => ErreurMouette(erreur: e, onReessayer: () => ref.invalidate(playlistSongsProvider(playlistId))),
         data: (list) {
           if (list.isEmpty) {
             return const MascotEmpty(

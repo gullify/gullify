@@ -26,6 +26,7 @@ import '../widgets/song_menu.dart';
 import '../widgets/song_tile.dart';
 import 'stats_screen.dart' show relativeTime;
 import '../widgets/wordmark.dart';
+import '../widgets/erreur_lisible.dart';
 
 /// Onglet « Accueil » : logo, boutons de verre, « Nouveautés »
 /// (albums récents + lecture aléatoire), « Les plus populaires » (top 5)
@@ -166,7 +167,7 @@ class HomeScreen extends ConsumerWidget {
                 child: recent.when(
                   loading: () =>
                       const Center(child: CircularProgressIndicator()),
-                  error: (e, _) => Center(child: Text('Erreur: $e')),
+                  error: (e, _) => ErreurMouette(erreur: e, onReessayer: () => ref.invalidate(recentAlbumsProvider), compacte: true),
                   data: (albums) => albums.isEmpty
                       ? const Center(child: Text('Aucun album'))
                       : ListView.separated(
@@ -298,7 +299,7 @@ class _ShuffleRecentButtonState extends ConsumerState<_ShuffleRecentButton> {
       if (songs.isEmpty) return;
       await ref.read(playerActionsProvider).playSongs(songs);
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Erreur : $e')));
+      messenger.showSnackBar(SnackBar(content: Text(messageLisible(e))));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -912,7 +913,7 @@ class _QuickPlayRowState extends ConsumerState<_QuickPlayRow> {
       }
       await ref.read(playerActionsProvider).playSongs(songs..shuffle());
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Échec : $e')));
+      messenger.showSnackBar(SnackBar(content: Text(messageLisible(e))));
     } finally {
       if (mounted) {
         setState(

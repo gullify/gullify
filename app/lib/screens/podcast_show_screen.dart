@@ -11,6 +11,7 @@ import '../widgets/glass_kit.dart';
 import '../widgets/mascot_empty.dart';
 import 'podcasts_screen.dart' show PodcastSubscribeButton;
 import 'shell_screen.dart';
+import '../widgets/erreur_lisible.dart';
 
 /// La fiche d'une série de podcast (idée #112) : sa pochette, sa présentation,
 /// et ses épisodes — comme une page d'artiste.
@@ -107,7 +108,7 @@ class _Head extends ConsumerWidget {
           );
     } catch (e) {
       messenger.showSnackBar(
-        SnackBar(content: Text('Lecture impossible : $e')),
+        SnackBar(content: Text(messageLisible(e, contexte: 'Lecture impossible'))),
       );
     }
   }

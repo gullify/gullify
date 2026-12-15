@@ -12,6 +12,7 @@ import '../widgets/glass_kit.dart';
 import '../widgets/mascot_empty.dart';
 import '../widgets/play_pair.dart';
 import 'shell_screen.dart';
+import '../widgets/erreur_lisible.dart';
 
 /// Un genre en entier : mosaïque de ses pochettes, de quoi le lancer dans
 /// l'ordre ou mélangé, puis ses albums (grille) et ses artistes (liste).
@@ -140,9 +141,17 @@ class _GenreScreenState extends ConsumerState<GenreScreen> {
               ),
             if (error != null)
               SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Text('Erreur: $error'),
+                child: ErreurMouette(
+                  erreur: error,
+                  onReessayer: () {
+                    if (_parOrigine) {
+                      ref.invalidate(albumsByFacetProvider(_facette));
+                      ref.invalidate(artistsByFacetProvider(_facette));
+                    } else {
+                      ref.invalidate(albumsByGenreProvider(widget.genre!));
+                      ref.invalidate(artistsByGenreProvider(widget.genre!));
+                    }
+                  },
                 ),
               ),
             if (loading)

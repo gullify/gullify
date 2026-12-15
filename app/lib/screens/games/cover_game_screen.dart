@@ -10,6 +10,7 @@ import '../../state/games.dart';
 import '../../widgets/artwork.dart';
 import 'game_fx.dart';
 import 'game_kit.dart';
+import '../../widgets/erreur_lisible.dart';
 
 /// « Pochette mystère » : une pochette très floue se précise seconde après
 /// seconde. Plus on la reconnaît tôt, plus on marque.
@@ -91,7 +92,7 @@ class _CoverGameScreenState extends ConsumerState<CoverGameScreen> {
       if (!mounted) return;
       setState(() {
         _phase = _Phase.empty;
-        _error = '$e';
+        _error = messageLisible(e);
       });
     }
   }

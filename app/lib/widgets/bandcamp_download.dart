@@ -6,6 +6,7 @@ import '../api/bandcamp_repository.dart';
 import '../state/bandcamp.dart';
 import '../state/yt_downloads.dart';
 import 'download_confirm.dart';
+import 'erreur_lisible.dart';
 
 /// Télécharge un album (ou un titre publié seul) Bandcamp dans la
 /// bibliothèque : la sortie est d'abord résolue — la recherche n'en donne ni
@@ -39,7 +40,7 @@ Future<void> downloadBandcampRelease(
   } catch (e) {
     if (context.mounted) rootNavigator.pop();
     messenger.showSnackBar(
-      SnackBar(content: Text("Impossible de lire cette sortie : $e")),
+      SnackBar(content: Text(messageLisible(e, contexte: "Impossible de lire cette sortie"))),
     );
     return;
   }
@@ -96,7 +97,7 @@ Future<void> downloadBandcampRelease(
     );
   } catch (e) {
     messenger.showSnackBar(
-      SnackBar(content: Text('Échec du démarrage : $e')),
+      SnackBar(content: Text(messageLisible(e, contexte: 'Téléchargement non lancé'))),
     );
   }
 }

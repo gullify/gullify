@@ -7,6 +7,7 @@ import '../state/player.dart';
 import '../state/pour_toi.dart';
 import '../widgets/artwork.dart';
 import '../widgets/glass_box.dart';
+import '../widgets/erreur_lisible.dart';
 
 /// « Tes goûts » : ce que GulliFY a compris, montré en clair — l'ADN
 /// musical, les artistes repères, les habitudes, ce que la lecture
@@ -35,7 +36,7 @@ class GoutsScreen extends ConsumerWidget {
                   const SnackBar(content: Text('Profil et mix recalculés.')),
                 );
               } catch (e) {
-                messenger.showSnackBar(SnackBar(content: Text('Échec : $e')));
+                messenger.showSnackBar(SnackBar(content: Text(messageLisible(e))));
               }
             },
           ),

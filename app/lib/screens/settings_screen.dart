@@ -27,6 +27,7 @@ import '../widgets/retro_lcd.dart';
 import '../widgets/update_dialog.dart';
 import '../widgets/wordmark.dart';
 import 'maisons_amies_screen.dart';
+import '../widgets/erreur_lisible.dart';
 
 /// La version réellement installée, demandée au système.
 ///
@@ -272,7 +273,7 @@ class _ProfilePhotoTileState extends ConsumerState<_ProfilePhotoTile> {
     try {
       await ref.read(authProvider.notifier).setAvatar(picked.path);
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text("Échec de l'envoi : $e")));
+      messenger.showSnackBar(SnackBar(content: Text(messageLisible(e, contexte: "Échec de l'envoi"))));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -284,7 +285,7 @@ class _ProfilePhotoTileState extends ConsumerState<_ProfilePhotoTile> {
     try {
       await ref.read(authProvider.notifier).removeAvatar();
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Échec : $e')));
+      messenger.showSnackBar(SnackBar(content: Text(messageLisible(e))));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

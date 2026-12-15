@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/library_repository.dart';
 import '../state/library.dart';
+import '../widgets/erreur_lisible.dart';
 
 /// Scan de la bibliothèque : re-scanne le dossier musique du serveur pour
 /// détecter les nouveaux artistes / albums / titres, et détecte
@@ -92,7 +93,7 @@ class _LibraryScanScreenState extends ConsumerState<LibraryScanScreen> {
       _snack(started);
       await _refresh();
     } catch (e) {
-      _snack('Échec : $e');
+      _snack(messageLisible(e));
     }
   }
 

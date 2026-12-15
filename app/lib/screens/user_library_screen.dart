@@ -6,6 +6,7 @@ import '../models/artist.dart';
 import '../models/server_user.dart';
 import '../state/library.dart';
 import '../widgets/artwork.dart';
+import '../widgets/erreur_lisible.dart';
 
 /// Bibliothèque d'un AUTRE utilisateur du serveur, ouverte depuis la
 /// découverte (onglet Recherche). En-tête = photo + nom + volume du
@@ -31,7 +32,11 @@ class UserLibraryScreen extends ConsumerWidget {
           error: (e, _) => ListView(
             children: [
               const SizedBox(height: 120),
-              Center(child: Text('Erreur : $e')),
+              ErreurMouette(
+                erreur: e,
+                onReessayer: () =>
+                    ref.invalidate(userLibraryProvider(user.username)),
+              ),
             ],
           ),
           data: (list) => ListView.builder(

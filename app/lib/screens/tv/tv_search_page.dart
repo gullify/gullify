@@ -10,6 +10,7 @@ import '../../state/yt_downloads.dart';
 import 'tv_download.dart';
 import 'tv_kit.dart';
 import 'tv_text_entry.dart';
+import '../../widgets/erreur_lisible.dart';
 
 /// La recherche, avec le clavier de Google.
 ///
@@ -182,8 +183,8 @@ class _TvSearchPageState extends ConsumerState<TvSearchPage> {
         child: Center(child: CircularProgressIndicator()),
       ),
       error: (e, _) => TvEmpty(
-        message: 'Bibliothèque injoignable',
-        hint: '$e',
+        message: lireErreur(e).titre,
+        hint: lireErreur(e).indice,
         icon: Icons.cloud_off_rounded,
       ),
       data: (r) {

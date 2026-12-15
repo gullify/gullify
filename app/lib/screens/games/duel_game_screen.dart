@@ -10,6 +10,7 @@ import '../../widgets/artwork.dart';
 import '../../widgets/glass_box.dart';
 import 'game_fx.dart';
 import 'game_kit.dart';
+import '../../widgets/erreur_lisible.dart';
 
 /// « Duel d'années » : deux albums s'affrontent, le joueur désigne le plus
 /// ancien. Une erreur et la série s'arrête.
@@ -83,7 +84,7 @@ class _DuelGameScreenState extends ConsumerState<DuelGameScreen> {
       if (!mounted) return;
       setState(() {
         _phase = _Phase.empty;
-        _error = '$e';
+        _error = messageLisible(e);
       });
     }
   }

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../state/library.dart';
 import '../state/player.dart';
+import 'erreur_lisible.dart';
 
 /// Lance toute la bibliothèque en aléatoire (échantillon mélangé serveur).
 class ShuffleLibraryButton extends ConsumerStatefulWidget {
@@ -40,7 +41,7 @@ class _ShuffleLibraryButtonState extends ConsumerState<ShuffleLibraryButton> {
                 await ref.read(playerActionsProvider).playSongs(songs);
               } catch (e) {
                 messenger.showSnackBar(
-                  SnackBar(content: Text('Erreur : $e')),
+                  SnackBar(content: Text(messageLisible(e))),
                 );
               } finally {
                 if (mounted) setState(() => _busy = false);

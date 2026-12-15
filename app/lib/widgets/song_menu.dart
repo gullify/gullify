@@ -11,6 +11,7 @@ import '../state/playlists.dart';
 import 'artwork.dart';
 import 'pour_toi_actions.dart';
 import 'share_sheet.dart';
+import 'erreur_lisible.dart';
 
 /// Bottom sheet with actions for a song (favorite, playlists, navigation).
 Future<void> showSongMenu(BuildContext context, Song song) {
@@ -216,7 +217,7 @@ Future<void> showSongMenu(BuildContext context, Song song) {
                       );
                     } catch (e) {
                       messenger.showSnackBar(
-                        SnackBar(content: Text('Échec : $e')),
+                        SnackBar(content: Text(messageLisible(e))),
                       );
                     }
                   },
@@ -292,9 +293,10 @@ Future<void> _showPlaylistPicker(BuildContext context, Song song) {
               padding: EdgeInsets.all(32),
               child: Center(child: CircularProgressIndicator()),
             ),
-            error: (e, _) => Padding(
-              padding: const EdgeInsets.all(32),
-              child: Text('Erreur: $e'),
+            error: (e, _) => ErreurMouette(
+              erreur: e,
+              onReessayer: () => ref.invalidate(playlistsProvider),
+              compacte: true,
             ),
             data: (list) => ListView(
               shrinkWrap: true,

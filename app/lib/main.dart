@@ -20,11 +20,15 @@ import 'widgets/keyboard_guard.dart';
 import 'widgets/player_bar.dart';
 import 'widgets/liquid_glass.dart';
 import 'widgets/retro_chrome.dart';
+import 'widgets/erreur_lisible.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // Les plantages arrivent à l'atelier (sans le message d'erreur, voir state/rapports.dart).
   installerRapportsPlantage();
+  // Pour dire « ton téléphone n'a pas de réseau » plutôt que « la maison ne
+  // répond pas » (widgets/erreur_lisible.dart).
+  ReseauTelephone.suivre();
   final audioHandler = await initAudioHandler();
   // Ne bloque jamais le premier affichage : l'égaliseur relit ses réglages en
   // arrière-plan et une erreur de plugin ne doit pas geler le démarrage.

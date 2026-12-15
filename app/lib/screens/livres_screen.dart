@@ -15,6 +15,7 @@ import '../widgets/artwork.dart';
 import '../widgets/glass_box.dart';
 import '../widgets/mascot_empty.dart';
 import 'shell_screen.dart';
+import '../widgets/erreur_lisible.dart';
 
 /// Livres audio (app 3.105.0, serveur 1.26.0).
 ///
@@ -40,8 +41,7 @@ const _serveurTropAncien = 'Le serveur de ta maison est trop ancien pour les '
 
 String _texteErreur(Object e) {
   if (serveurTropAncienPourLivres(e)) return _serveurTropAncien;
-  if (e is ApiException) return e.message;
-  return '$e'.replaceFirst('Exception: ', '');
+  return messageLisible(e);
 }
 
 void _erreur(BuildContext context, Object e) {

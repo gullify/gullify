@@ -13,6 +13,7 @@ import '../../state/player.dart';
 import '../../state/pour_toi.dart';
 import 'tv_kit.dart';
 import 'tv_shell.dart';
+import '../../widgets/erreur_lisible.dart';
 
 /// L'accueil du téléviseur : un bandeau de reprise, puis des rangées.
 ///
@@ -502,7 +503,7 @@ class _RayonShelf extends ConsumerWidget {
           .playRecos(melangerPourLancer(detail.titres));
       if (context.mounted) context.push('/tv/playing');
     } catch (e) {
-      messenger?.showSnackBar(SnackBar(content: Text('Échec : $e')));
+      messenger?.showSnackBar(SnackBar(content: Text(messageLisible(e))));
     }
   }
 

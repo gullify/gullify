@@ -7,6 +7,7 @@ import '../api/radio_repository.dart';
 import '../state/radio.dart';
 import '../widgets/artwork.dart';
 import '../widgets/glass_kit.dart';
+import '../widgets/erreur_lisible.dart';
 
 /// Ajout / édition d'une web radio personnalisée : nom, URL du flux, pays,
 /// genres, et icône (coller une URL, ou choisir un fichier local).
@@ -67,7 +68,7 @@ class _RadioEditScreenState extends ConsumerState<RadioEditScreen> {
       if (mounted) setState(() => _logo.text = url);
     } catch (e) {
       messenger.showSnackBar(
-        SnackBar(content: Text("Échec de l'envoi de l'image : $e")),
+        SnackBar(content: Text(messageLisible(e, contexte: "Échec de l'envoi de l'image"))),
       );
     } finally {
       if (mounted) setState(() => _uploading = false);
@@ -107,7 +108,7 @@ class _RadioEditScreenState extends ConsumerState<RadioEditScreen> {
       ref.invalidate(radioStationsProvider);
       if (mounted) context.pop();
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Échec : $e')));
+      messenger.showSnackBar(SnackBar(content: Text(messageLisible(e))));
       if (mounted) setState(() => _busy = false);
     }
   }

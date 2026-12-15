@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
+import '../widgets/erreur_lisible.dart';
 
 /// Manifest de mise à jour publié sur download.gullify.app.
 /// Partagé avec l'auto-updater de l'ancienne app : versionCode global,
@@ -181,7 +182,7 @@ class AppUpdateNotifier extends Notifier<AppUpdateState> {
       }
       return null;
     } catch (e) {
-      return 'Vérification impossible : $e';
+      return messageLisible(e, contexte: 'Vérification impossible');
     }
   }
 
@@ -238,7 +239,7 @@ class AppUpdateNotifier extends Notifier<AppUpdateState> {
     } catch (e) {
       state = state.copyWith(
         status: UpdateStatus.error,
-        message: "Impossible de lancer l'installation : $e",
+        message: messageLisible(e, contexte: "Impossible de lancer l'installation"),
       );
     }
   }

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../api/api_client.dart';
 import '../api/library_repository.dart';
 import '../state/library.dart';
+import '../widgets/erreur_lisible.dart';
 
 /// Gestion des genres : en ajouter un que la liste principale ne couvre pas,
 /// renommer (partout) ou supprimer (mise à NULL).
@@ -52,7 +53,7 @@ class GenresScreen extends ConsumerWidget {
       messenger.showSnackBar(SnackBar(content: Text(e.message)));
       return;
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Échec : $e')));
+      messenger.showSnackBar(SnackBar(content: Text(messageLisible(e))));
       return;
     }
     _invalidate(ref);
@@ -157,7 +158,7 @@ class GenresScreen extends ConsumerWidget {
       ),
       body: genres.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Erreur : $e')),
+        error: (e, _) => ErreurMouette(erreur: e, onReessayer: () => ref.invalidate(genresProvider)),
         data: (inLibrary) {
           final list = _entries(inLibrary, custom);
           if (list.isEmpty) {

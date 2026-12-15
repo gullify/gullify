@@ -22,6 +22,7 @@ import 'shell_screen.dart';
 import '../widgets/share_sheet.dart';
 import '../widgets/song_menu.dart';
 import '../widgets/song_tile.dart';
+import '../widgets/erreur_lisible.dart';
 
 class ArtistScreen extends ConsumerWidget {
   const ArtistScreen({super.key, required this.artistId});
@@ -37,7 +38,7 @@ class ArtistScreen extends ConsumerWidget {
       bottomNavigationBar: const DetailDock(),
       body: detail.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Erreur: $e')),
+        error: (e, _) => ErreurMouette(erreur: e, onReessayer: () => ref.invalidate(artistDetailProvider(artistId))),
         data: (d) => ListView(
           padding: const EdgeInsets.only(bottom: 24),
           children: [
@@ -171,7 +172,7 @@ class _YtSuggestions extends ConsumerWidget {
           .resolveAlbum(album.browseId);
     } catch (e) {
       if (context.mounted) Navigator.pop(context);
-      messenger.showSnackBar(SnackBar(content: Text('Erreur : $e')));
+      messenger.showSnackBar(SnackBar(content: Text(messageLisible(e))));
       return;
     }
     if (!context.mounted) return;
@@ -203,7 +204,7 @@ class _YtSuggestions extends ConsumerWidget {
         SnackBar(content: Text('Téléchargement démarré : ${resolved.title}')),
       );
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Échec : $e')));
+      messenger.showSnackBar(SnackBar(content: Text(messageLisible(e))));
     }
   }
 
@@ -432,7 +433,7 @@ class _ArtistPlayBarState extends ConsumerState<_ArtistPlayBar> {
       if (shuffle) songs.shuffle();
       await ref.read(playerActionsProvider).playSongs(songs);
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Erreur : $e')));
+      messenger.showSnackBar(SnackBar(content: Text(messageLisible(e))));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -658,7 +659,7 @@ void _artistMenu(BuildContext context, WidgetRef ref, ArtistDetail d) {
                   );
                 }
               } catch (e) {
-                messenger.showSnackBar(SnackBar(content: Text('Échec : $e')));
+                messenger.showSnackBar(SnackBar(content: Text(messageLisible(e))));
               }
             },
           ),
@@ -745,7 +746,7 @@ Future<void> _setGenreDialog(
           withOrigine: choice.origineChanged,
         );
   } catch (e) {
-    messenger.showSnackBar(SnackBar(content: Text('Échec : $e')));
+    messenger.showSnackBar(SnackBar(content: Text(messageLisible(e))));
     return;
   }
   container.invalidate(artistDetailProvider(artistId));

@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
-import '../api/api_client.dart';
 import 'artwork.dart';
+import 'erreur_lisible.dart';
 
 /// Une image que YouTube Music ou Deezer propose (photo d'artiste — idée #78,
 /// jaquette d'album — idée #93).
@@ -129,7 +129,7 @@ class _ImageChoiceDialogState extends State<ImageChoiceDialog> {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = e is ApiException ? e.message : '$e';
+        _error = messageLisible(e);
       });
     }
   }

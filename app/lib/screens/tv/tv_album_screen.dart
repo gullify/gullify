@@ -6,6 +6,7 @@ import '../../models/song.dart';
 import '../../state/library.dart';
 import '../../state/player.dart';
 import 'tv_kit.dart';
+import '../../widgets/erreur_lisible.dart';
 
 /// Un album : son identité plantée à gauche, ses pistes à droite.
 ///
@@ -27,8 +28,8 @@ class TvAlbumScreen extends ConsumerWidget {
       child: detail.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => TvEmpty(
-          message: 'Album injoignable',
-          hint: '$e',
+          message: lireErreur(e).titre,
+          hint: lireErreur(e).indice,
           icon: Icons.cloud_off_rounded,
         ),
         data: (d) => Row(

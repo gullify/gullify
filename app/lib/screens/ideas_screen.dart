@@ -12,6 +12,7 @@ import '../api/ideas_inbox_repository.dart';
 import '../api/ideas_repository.dart';
 import '../state/auth.dart';
 import '../state/ideas.dart';
+import '../widgets/erreur_lisible.dart';
 
 /// Carnet d'idées de développement : ajout rapide + liste cochable.
 /// Partagé avec Claude (lit/écrit les mêmes idées côté serveur).
@@ -94,7 +95,7 @@ class _IdeasScreenState extends ConsumerState<IdeasScreen> {
         ));
       }
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Échec : $e')));
+      messenger.showSnackBar(SnackBar(content: Text(messageLisible(e))));
     } finally {
       if (mounted) setState(() => _adding = false);
     }
@@ -141,7 +142,7 @@ class _IdeasScreenState extends ConsumerState<IdeasScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Choix impossible : $e')));
+            .showSnackBar(SnackBar(content: Text(messageLisible(e, contexte: 'Choix impossible'))));
       }
       return [];
     }
@@ -186,7 +187,7 @@ class _IdeasScreenState extends ConsumerState<IdeasScreen> {
       await ref.read(ideasRepositoryProvider).update(idea.id, text);
       ref.invalidate(ideasProvider);
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Échec : $e')));
+      messenger.showSnackBar(SnackBar(content: Text(messageLisible(e))));
     }
   }
 
@@ -221,7 +222,7 @@ class _IdeasScreenState extends ConsumerState<IdeasScreen> {
         const SnackBar(content: Text('Idée confiée à Claude 🤖')),
       );
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Échec : $e')));
+      messenger.showSnackBar(SnackBar(content: Text(messageLisible(e))));
     }
   }
 
@@ -351,7 +352,7 @@ class _IdeasScreenState extends ConsumerState<IdeasScreen> {
           Expanded(
             child: ideas.when(
               loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, _) => Center(child: Text('Erreur : $e')),
+              error: (e, _) => ErreurMouette(erreur: e, onReessayer: () => ref.invalidate(ideasProvider)),
               data: (carnet) {
                 final list = carnet.idees;
                 if (list.isEmpty) {
@@ -545,7 +546,7 @@ class _AttachmentsSheetState extends ConsumerState<_AttachmentsSheet> {
         if (mounted) setState(() => _files.add(added));
       } catch (e) {
         messenger.showSnackBar(
-          SnackBar(content: Text('« ${f.name} » non envoyé : $e')),
+          SnackBar(content: Text(messageLisible(e, contexte: '« ${f.name} » non envoyé'))),
         );
       }
     }
@@ -558,7 +559,7 @@ class _AttachmentsSheetState extends ConsumerState<_AttachmentsSheet> {
       await ref.read(ideasRepositoryProvider).deleteFile(file.id);
       if (mounted) setState(() => _files.remove(file));
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Échec : $e')));
+      messenger.showSnackBar(SnackBar(content: Text(messageLisible(e))));
     }
   }
 
@@ -702,7 +703,7 @@ class _BoiteDuDeveloppeur extends ConsumerWidget {
         ref.invalidate(ideasProvider);
         messager.showSnackBar(SnackBar(content: Text(fait)));
       } catch (e) {
-        messager.showSnackBar(SnackBar(content: Text('Échec : $e')));
+        messager.showSnackBar(SnackBar(content: Text(messageLisible(e))));
       }
     }
 

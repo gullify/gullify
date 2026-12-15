@@ -20,6 +20,7 @@ import '../widgets/shuffle_library_button.dart';
 import '../widgets/song_menu.dart';
 import '../widgets/song_tile.dart';
 import '../widgets/mascot_empty.dart';
+import '../widgets/erreur_lisible.dart';
 
 /// Vues du contrôle segmenté de la bibliothèque.
 enum _LibView { artistes, albums, genres, annees, favoris, playlists }
@@ -257,7 +258,7 @@ class _ArtistsViewState extends ConsumerState<_ArtistsView> {
         Expanded(
           child: artists.when(
             loading: () => const Center(child: CircularProgressIndicator()),
-            error: (e, _) => Center(child: Text('Erreur: $e')),
+            error: (e, _) => ErreurMouette(erreur: e, onReessayer: () => ref.invalidate(_genre == null ? artistsProvider : artistsByGenreProvider(_genre!))),
             data: (list) => AlphaGrid<Artist>(
               items: list,
               nameOf: (a) => a.name,
@@ -286,7 +287,7 @@ class _AlbumsView extends ConsumerWidget {
     final albums = ref.watch(albumsProvider);
     return albums.when(
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => Center(child: Text('Erreur: $e')),
+      error: (e, _) => ErreurMouette(erreur: e, onReessayer: () => ref.invalidate(albumsProvider)),
       data: (list) => AlphaGrid<Album>(
         items: list,
         nameOf: (a) => a.name,
@@ -357,7 +358,7 @@ class _GenresViewState extends ConsumerState<_GenresView> {
         Expanded(
           child: items.when(
             loading: () => const Center(child: CircularProgressIndicator()),
-            error: (e, _) => Center(child: Text('Erreur: $e')),
+            error: (e, _) => ErreurMouette(erreur: e, onReessayer: () => ref.invalidate(provider)),
             data: (list) {
               if (list.isEmpty) {
                 return _origines
@@ -471,7 +472,7 @@ class _YearsView extends ConsumerWidget {
     final years = ref.watch(yearsProvider);
     return years.when(
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => Center(child: Text('Erreur: $e')),
+      error: (e, _) => ErreurMouette(erreur: e, onReessayer: () => ref.invalidate(yearsProvider)),
       data: (list) {
         if (list.isEmpty) {
           return const MascotEmpty(
@@ -591,7 +592,7 @@ class _FavoritesView extends ConsumerWidget {
 
     return favorites.when(
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => Center(child: Text('Erreur: $e')),
+      error: (e, _) => ErreurMouette(erreur: e, onReessayer: () => ref.invalidate(allFavoritesProvider)),
       data: (songs) {
         if (songs.isEmpty) {
           return const MascotEmpty(
@@ -665,7 +666,7 @@ class _PlaylistsView extends ConsumerWidget {
 
     return playlists.when(
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => Center(child: Text('Erreur: $e')),
+      error: (e, _) => ErreurMouette(erreur: e, onReessayer: () => ref.invalidate(playlistsProvider)),
       data: (list) => RefreshIndicator(
         onRefresh: () => ref.refresh(playlistsProvider.future),
         child: ListView(

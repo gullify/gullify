@@ -8,6 +8,7 @@ import '../models/song.dart';
 import '../state/auth.dart';
 import '../state/player.dart';
 import '../widgets/artwork.dart';
+import '../widgets/erreur_lisible.dart';
 
 /// Maisons amies (3.82.0, serveur 1.8.0, GulliOS 1.49) : écouter la musique
 /// que des personnes d'une AUTRE maison GulliOS partagent. Rien n'est copié :
@@ -75,7 +76,10 @@ class MaisonsAmiesScreen extends ConsumerWidget {
         onRefresh: () => ref.refresh(maisonsAmiesProvider.future),
         child: maisons.when(
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (e, _) => _Vide('Ta maison ne répond pas ($e).'),
+          error: (e, _) => ErreurMouette(
+            erreur: e,
+            onReessayer: () => ref.invalidate(maisonsAmiesProvider),
+          ),
           data: (liste) => liste.isEmpty
               ? const _Vide('Aucune maison amie. Invite une maison dans les Réglages de ta '
                   'maison GulliOS (Maisons amies).')
@@ -212,7 +216,7 @@ class PersonneAmieScreenState extends State<PersonneAmieScreen> {
                 ),
               ),
             ),
-            if (_erreur != null) _Note('Sa maison ne répond pas ($_erreur).'),
+            if (_erreur != null) const _Note('Sa maison ne répond pas.'),
             if (r != null) ...[
               if ((r['titres'] as List).isNotEmpty) const _Titre('Titres'),
               _Titres(maison: m, titres: (r['titres'] as List).cast<Map<String, dynamic>>()),
@@ -246,7 +250,7 @@ class _ArtisteScreen extends StatelessWidget {
       body: FutureBuilder<dynamic>(
         future: maison.lire('artiste', {'personne': personne, 'id': artiste['id']}),
         builder: (context, s) {
-          if (s.hasError) return _Vide('Sa maison ne répond pas (${s.error}).');
+          if (s.hasError) return const _Vide('Sa maison ne répond pas.');
           if (!s.hasData) return const Center(child: CircularProgressIndicator());
           final albums = ((s.data as Map<String, dynamic>)['albums'] as List).cast<Map<String, dynamic>>();
           return ListView(children: [
@@ -273,7 +277,7 @@ class _AlbumScreen extends StatelessWidget {
       body: FutureBuilder<dynamic>(
         future: maison.lire('album', {'personne': personne, 'id': album['id']}),
         builder: (context, s) {
-          if (s.hasError) return _Vide('Sa maison ne répond pas (${s.error}).');
+          if (s.hasError) return const _Vide('Sa maison ne répond pas.');
           if (!s.hasData) return const Center(child: CircularProgressIndicator());
           final d = s.data as Map<String, dynamic>;
           final al = d['album'] as Map<String, dynamic>;

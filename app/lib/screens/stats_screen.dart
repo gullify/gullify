@@ -7,6 +7,7 @@ import '../state/library.dart';
 import '../state/stats.dart';
 import '../widgets/artwork.dart';
 import '../widgets/stats_chart.dart';
+import '../widgets/erreur_lisible.dart';
 
 /// Statistiques d'écoute : chiffres phares, activité (jour/heure/semaine),
 /// genres et tops. Une seule série par graphique → teinte primaire du thème,
@@ -55,7 +56,7 @@ class StatsScreen extends ConsumerWidget {
         const SnackBar(content: Text('Statistiques réinitialisées')),
       );
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Échec : $e')));
+      messenger.showSnackBar(SnackBar(content: Text(messageLisible(e))));
     }
   }
 
@@ -76,7 +77,7 @@ class StatsScreen extends ConsumerWidget {
       ),
       body: stats.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Erreur : $e')),
+        error: (e, _) => ErreurMouette(erreur: e, onReessayer: () => ref.invalidate(statsProvider)),
         data: (s) => !s.hasPlays
             ? const Center(
                 child: Text('Écoutez de la musique pour voir vos statistiques'),
