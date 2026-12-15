@@ -190,3 +190,12 @@ administrateur. GulliFY n'a pas de « données précieuses orphelines » : rien 
   (`/livres/ohdio/:id`) ; `GullifyAudioHandler.livrePisteUrl` choisit l'adresse ; pas de « Garder sur le téléphone ».
 - Essais : `scripts/test-livres.php` section « OHdio » (faux Radio-Canada `scripts/test-ohdio-faux.php`),
   `app/test/livres_test.dart` groupe « OHdio ».
+
+## Erreurs en mots simples (app 3.107.0)
+- Jamais `Text('Erreur: $e')` : `lib/widgets/erreur_lisible.dart`. Écran ou section en erreur →
+  `ErreurMouette(erreur: e, onReessayer: () => ref.invalidate(...))` (`compacte: true` dans une rangée) ;
+  snackbar → `messageLisible(e)` ou `messageLisible(e, contexte: 'Téléchargement non lancé')`.
+- `network` → « La maison ne répond pas », ou « Ton téléphone n'a pas de réseau » (`ReseauTelephone`, suivi
+  depuis `main`) ; message du serveur gardé s'il est en français (`ressembleAuFrancais`), sinon phrase générique.
+- Laissés exprès : le détail technique d'un téléchargement d'APK raté (`app_update.dart`, diagnostic à distance)
+  et les erreurs du dossier local. Essais : `app/test/erreur_lisible_test.dart`.
