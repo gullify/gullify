@@ -2655,8 +2655,28 @@ class GullifyAudioHandler extends BaseAudioHandler
     onSleepStop?.call();
   }
 
+  /// Une reprise lancée par un bouton est en cours (voir [play]).
+  bool _repriseParBouton = false;
+
   @override
   Future<void> play() async {
+    // Bouton « lecture » du casque, de la montre, de la voiture en Bluetooth
+    // ou de la notification, app fermée (3.109.0) : le système réveille l'app
+    // et l'appel tombe sur un lecteur vide. Avant, il ne se passait rien ; on
+    // reprend maintenant la dernière écoute, comme la carte de l'accueil.
+    // Tout ce qui lance une file la pose AVANT d'appeler play() : une file
+    // vide ne vient que de l'extérieur.
+    if (queue.value.isEmpty && mediaItem.value == null) {
+      if (_repriseParBouton) return; // Deux appuis pendant l'attente du serveur.
+      _repriseParBouton = true;
+      try {
+        logAA('lecture sur un lecteur vide : reprise de la dernière écoute');
+        await _playResume();
+      } finally {
+        _repriseParBouton = false;
+      }
+      return;
+    }
     _sleepFading = false;
     _endFading = false;
     final over = fade.duration;

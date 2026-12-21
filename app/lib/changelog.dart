@@ -8,6 +8,9 @@ class ReleaseNote {
 }
 
 const kChangelog = <ReleaseNote>[
+  ReleaseNote('3.109.0', [
+    'App fermée, le bouton « lecture » du casque, de la montre ou de la voiture en Bluetooth reprend ta dernière écoute là où tu l\'avais laissée, avec la suite de la file. Avant, il ne se passait rien.',
+  ]),
   ReleaseNote('3.108.0', [
     'Accueil : une carte « Reprendre ta musique » montre ce que tu écoutais avant de fermer l\'app (pochette, titre, où tu en étais). Un tap, et la musique repart au même titre, à la même seconde, avec la suite de la file — comme la carte des livres juste en dessous.',
     'Elle paraît seulement quand rien ne joue, sur le téléphone comme sur le web, et pas du tout si tu n\'as encore rien écouté.',

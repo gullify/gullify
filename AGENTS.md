@@ -207,3 +207,6 @@ administrateur. GulliFY n'a pas de « données précieuses orphelines » : rien 
   Visible SEULEMENT lecteur vide (`currentMediaItemProvider` nul) ; se relit sur `ResumeStore.changements`.
 - Web : la reprise est gardée dans `localStorage` (`gullify.reprise`, `audio/resume_web.dart`, import conditionnel).
 - Essais : `app/test/musique_reprendre_test.dart`.
+- Bouton « lecture » sur un lecteur vide (app 3.109.0) : `play()` (casque, montre, voiture Bluetooth, notification)
+  appelle `_playResume` quand `queue` est vide et `mediaItem` nul ; `_repriseParBouton` évite le double
+  lancement. Tout lancement interne pose sa file AVANT `play()` : garder cette règle. Essais : `app/test/bouton_reprise_test.dart`.
