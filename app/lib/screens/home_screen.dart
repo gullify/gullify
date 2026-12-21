@@ -27,6 +27,7 @@ import '../widgets/song_tile.dart';
 import 'stats_screen.dart' show relativeTime;
 import '../widgets/wordmark.dart';
 import '../widgets/erreur_lisible.dart';
+import '../widgets/musique_reprendre.dart';
 
 /// Onglet « Accueil » : logo, boutons de verre, « Nouveautés »
 /// (albums récents + lecture aléatoire), « Les plus populaires » (top 5)
@@ -136,6 +137,9 @@ class HomeScreen extends ConsumerWidget {
                 padding: EdgeInsets.fromLTRB(16, 8, 16, 2),
                 child: _QuickPlayRow(),
               ),
+              // Ce qu'on écoutait avant de fermer l'app (3.108.0), lecteur vide
+              // seulement.
+              const MusiqueReprendre(),
               // Un livre audio commencé (3.105.0) : il se reprend d'ici.
               const LivresReprendre(),
               // Découvrir (idée #118) : les quatre façons de sortir de sa

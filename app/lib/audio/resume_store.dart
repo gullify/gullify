@@ -6,6 +6,8 @@ import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../models/song.dart';
+import 'resume_web_stub.dart'
+    if (dart.library.js_interop) 'resume_web.dart';
 
 /// Ce qu'on écoutait en dernier, gardé sur le téléphone (idée #103).
 ///
@@ -17,6 +19,9 @@ import '../models/song.dart';
 /// racine. Le disque est le seul endroit qui sache répondre : la question
 /// arrive souvent avant que la session ne soit restaurée, parfois sans réseau,
 /// et même après que le système a tué l'app.
+///
+/// La carte « Reprendre ta musique » de l'accueil (3.108.0) relit la même
+/// reprise ; sur le web, elle est gardée dans le navigateur (resume_web.dart).
 class ResumePoint {
   const ResumePoint({
     required this.songs,
@@ -84,6 +89,12 @@ class ResumeStore {
   /// changements de piste rapprochés écriraient le même fichier en même temps.
   Future<void> _writes = Future<void>.value();
 
+  final _changements = StreamController<void>.broadcast();
+
+  /// Signale chaque reprise retenue ou oubliée : la carte « Reprendre ta
+  /// musique » de l'accueil (3.108.0) se relit alors.
+  Stream<void> get changements => _changements.stream;
+
   Future<Directory?> _resumeDir() async {
     if (_dir != null) return _dir;
     if (kIsWeb) return null;
@@ -108,6 +119,11 @@ class ResumeStore {
   Future<void> forget() async {
     _cache = null;
     _read = true;
+    _changements.add(null);
+    if (kIsWeb) {
+      effacerRepriseWeb();
+      return;
+    }
     try {
       final f = await _file();
       if (f != null && f.existsSync()) await f.delete();
@@ -122,10 +138,16 @@ class ResumeStore {
     if (_read) return _cache;
     _read = true;
     try {
-      final f = await _file();
-      if (f == null || !f.existsSync()) return null;
+      String? json;
+      if (kIsWeb) {
+        json = lireRepriseWeb();
+      } else {
+        final f = await _file();
+        if (f != null && f.existsSync()) json = await f.readAsString();
+      }
+      if (json == null) return null;
       final point = ResumePoint.fromJson(
-        jsonDecode(await f.readAsString()) as Map<String, dynamic>,
+        jsonDecode(json) as Map<String, dynamic>,
       );
       if (point.songs.isEmpty) return null;
       return _cache = point;
@@ -182,8 +204,10 @@ class ResumeStore {
   Future<void> _save(ResumePoint point) {
     _cache = point;
     _read = true;
+    _changements.add(null);
     return _writes = _writes.then((_) async {
       try {
+        if (kIsWeb) return ecrireRepriseWeb(jsonEncode(point.toJson()));
         final f = await _file();
         await f?.writeAsString(jsonEncode(point.toJson()));
       } catch (_) {

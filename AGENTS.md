@@ -199,3 +199,11 @@ administrateur. GulliFY n'a pas de « données précieuses orphelines » : rien 
   depuis `main`) ; message du serveur gardé s'il est en français (`ressembleAuFrancais`), sinon phrase générique.
 - Laissés exprès : le détail technique d'un téléchargement d'APK raté (`app_update.dart`, diagnostic à distance)
   et les erreurs du dossier local. Essais : `app/test/erreur_lisible_test.dart`.
+
+## « Reprendre ta musique » sur l'accueil (app 3.108.0)
+- `widgets/musique_reprendre.dart` (`MusiqueReprendre`, `repriseMusiqueProvider`), placée au-dessus de `LivresReprendre`.
+  Lit la reprise d'Android Auto (`ResumeStore`, seule la musique de `playSongs` y entre) par
+  `handler.pointDeReprise()` et relance par `handler.reprendreMusique()` (= `_playResume`, `false` si rien n'est reparti).
+  Visible SEULEMENT lecteur vide (`currentMediaItemProvider` nul) ; se relit sur `ResumeStore.changements`.
+- Web : la reprise est gardée dans `localStorage` (`gullify.reprise`, `audio/resume_web.dart`, import conditionnel).
+- Essais : `app/test/musique_reprendre_test.dart`.

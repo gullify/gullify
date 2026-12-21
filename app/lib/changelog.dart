@@ -8,6 +8,10 @@ class ReleaseNote {
 }
 
 const kChangelog = <ReleaseNote>[
+  ReleaseNote('3.108.0', [
+    'Accueil : une carte « Reprendre ta musique » montre ce que tu écoutais avant de fermer l\'app (pochette, titre, où tu en étais). Un tap, et la musique repart au même titre, à la même seconde, avec la suite de la file — comme la carte des livres juste en dessous.',
+    'Elle paraît seulement quand rien ne joue, sur le téléphone comme sur le web, et pas du tout si tu n\'as encore rien écouté.',
+  ]),
   ReleaseNote('3.107.0', [
     'Quand la maison ne répond pas, l\'écran montre la mouette, le dit en mots simples (« La maison ne répond pas — vérifie qu\'elle est allumée ») et propose « Réessayer », au lieu d\'un message technique en anglais. Partout : accueil, bibliothèque, albums, artistes, playlists, recherche, radios, paroles, télé.',
     'Si c\'est le téléphone qui n\'a pas de réseau, l\'app le dit plutôt : « Ton téléphone n\'a pas de réseau ».',

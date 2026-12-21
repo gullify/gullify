@@ -3012,13 +3012,21 @@ class GullifyAudioHandler extends BaseAudioHandler
     ];
   }
 
-  /// Reprise depuis Android Auto : la file telle qu'on l'avait laissée, à la
-  /// piste et à la seconde près.
-  Future<void> _playResume() async {
+  /// Ce qu'on écoutait, pour la carte « Reprendre ta musique » de l'accueil
+  /// du téléphone et du web (3.108.0).
+  Future<ResumePoint?> pointDeReprise() => _resumePoint();
+
+  /// La carte « Reprendre ta musique » : la même reprise qu'Android Auto.
+  /// `false` quand rien n'a pu repartir (pas de session, titre absent).
+  Future<bool> reprendreMusique() => _playResume();
+
+  /// Reprise depuis Android Auto ou l'accueil : la file telle qu'on l'avait
+  /// laissée, à la piste et à la seconde près.
+  Future<bool> _playResume() async {
     final point = await _resumePoint();
     if (point == null) {
       logAA('reprise : rien à reprendre');
-      return;
+      return false;
     }
     // Un titre téléchargé se joue sans réseau ni session ; les autres ont
     // besoin du dépôt, qui met quelques secondes à revenir au démarrage.
@@ -3037,14 +3045,14 @@ class GullifyAudioHandler extends BaseAudioHandler
           playbackState.add(playbackState.value.copyWith(
             processingState: AudioProcessingState.idle,
           ));
-          return;
+          return false;
         }
       } else if (await _awaitRepository() == null) {
         logAA('reprise : pas de session');
         playbackState.add(playbackState.value.copyWith(
           processingState: AudioProcessingState.idle,
         ));
-        return;
+        return false;
       }
     }
     logAA('reprise : « ${point.song.title} » à ${_fmtPos(point.position)}');
@@ -3053,6 +3061,8 @@ class GullifyAudioHandler extends BaseAudioHandler
       startIndex: point.index,
       startPosition: point.position,
     );
+    // playSongs écarte en silence une file sans aucune source jouable.
+    return queue.value.isNotEmpty;
   }
 
   /// Les catégories servies sans le moindre aller-réseau. `null` pour les
