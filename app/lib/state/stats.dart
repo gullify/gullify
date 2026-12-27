@@ -10,3 +10,13 @@ final statsRepositoryProvider = Provider<StatsRepository>(
 final statsProvider = FutureProvider<ListeningStats>(
   (ref) => ref.watch(statsRepositoryProvider).stats(),
 );
+
+/// Les chiffres et les tops d'une période. Relus à chaque ouverture de l'écran.
+/// « Depuis toujours », c'est [statsProvider].
+final statsPeriodeProvider = FutureProvider.autoDispose
+    .family<ListeningStats, PeriodeStats>(
+      (ref, periode) => ref
+          .watch(statsRepositoryProvider)
+          .stats(depuis: periode.debut(DateTime.now())),
+      retry: (_, _) => null,
+    );

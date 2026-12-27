@@ -16,10 +16,42 @@ import '../widgets/erreur_lisible.dart';
 /// Les graphiques eux-mêmes sont peints dans `widgets/stats_chart.dart`
 /// (idée #120) : une courbe d'aire pour les trente jours, des histogrammes à
 /// tête arrondie pour l'heure et le jour, une barre de parts pour les genres.
-class StatsScreen extends ConsumerWidget {
+///
+/// Le choix de période, en haut, change les chiffres et les tops ; les
+/// graphiques, les genres et l'historique récent n'en dépendent pas.
+class StatsScreen extends ConsumerStatefulWidget {
   const StatsScreen({super.key});
 
-  Future<void> _confirmReset(BuildContext context, WidgetRef ref) async {
+  @override
+  ConsumerState<StatsScreen> createState() => _StatsScreenState();
+}
+
+class _StatsScreenState extends ConsumerState<StatsScreen> {
+  PeriodeStats _periode = PeriodeStats.semaine;
+
+  @override
+  void initState() {
+    super.initState();
+    // L'accueil a pu lire « depuis toujours » il y a des heures : on le relit,
+    // sinon « cette année » pourrait compter plus d'écoutes que « toujours ».
+    if (ref.read(statsProvider).hasValue) {
+      Future.microtask(() {
+        if (mounted) ref.invalidate(statsProvider);
+      });
+    }
+  }
+
+  Future<void> _rafraichir() async {
+    ref.invalidate(statsPeriodeProvider);
+    ref.invalidate(statsProvider);
+    try {
+      await ref.read(statsProvider.future);
+    } catch (_) {
+      // L'écran garde ce qu'il montrait ; la période dit elle-même l'erreur.
+    }
+  }
+
+  Future<void> _confirmReset() async {
     final messenger = ScaffoldMessenger.of(context);
     final ok = await showDialog<bool>(
       context: context,
@@ -51,6 +83,7 @@ class StatsScreen extends ConsumerWidget {
       // Rechargement FORCÉ et attendu : garantit l'affichage à jour (une
       // simple invalidation pouvait laisser des chiffres périmés à l'écran).
       ref.invalidate(statsProvider);
+      ref.invalidate(statsPeriodeProvider);
       await ref.read(statsProvider.future);
       messenger.showSnackBar(
         const SnackBar(content: Text('Statistiques réinitialisées')),
@@ -61,8 +94,11 @@ class StatsScreen extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final stats = ref.watch(statsProvider);
+    final periode = _periode == PeriodeStats.toujours
+        ? stats
+        : ref.watch(statsPeriodeProvider(_periode));
 
     return Scaffold(
       appBar: AppBar(
@@ -71,11 +107,13 @@ class StatsScreen extends ConsumerWidget {
           IconButton(
             tooltip: 'Réinitialiser',
             icon: const Icon(Icons.restart_alt),
-            onPressed: () => _confirmReset(context, ref),
+            onPressed: _confirmReset,
           ),
         ],
       ),
       body: stats.when(
+        // Une relecture ratée ne retire pas ce qui est déjà à l'écran.
+        skipError: true,
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => ErreurMouette(erreur: e, onReessayer: () => ref.invalidate(statsProvider)),
         data: (s) => !s.hasPlays
@@ -83,11 +121,26 @@ class StatsScreen extends ConsumerWidget {
                 child: Text('Écoutez de la musique pour voir vos statistiques'),
               )
             : RefreshIndicator(
-                onRefresh: () => ref.refresh(statsProvider.future),
+                onRefresh: _rafraichir,
                 child: ListView(
                   padding: const EdgeInsets.all(16),
                   children: [
-                    _StatTiles(s.general),
+                    _ChoixPeriode(
+                      choisie: _periode,
+                      onChoisie: (p) => setState(() => _periode = p),
+                    ),
+                    const SizedBox(height: 12),
+                    periode.when(
+                      skipError: _periode == PeriodeStats.toujours,
+                      loading: () => const _StatTiles(null),
+                      error: (e, _) => ErreurMouette(
+                        erreur: e,
+                        compacte: true,
+                        onReessayer: () =>
+                            ref.invalidate(statsPeriodeProvider(_periode)),
+                      ),
+                      data: (p) => _StatTiles(p.general),
+                    ),
                     const SizedBox(height: 24),
                     if (!s.dailyPlays.isEmpty) ...[
                       _ChartCard(
@@ -116,51 +169,29 @@ class StatsScreen extends ConsumerWidget {
                       _GenresCard(s.genres),
                       const SizedBox(height: 16),
                     ],
-                    if (s.topSongs.isNotEmpty)
-                      _TopSection(
-                        title: 'Top titres',
-                        children: [
-                          for (final (i, t) in s.topSongs.take(5).indexed)
-                            _TopTile(
-                              rank: i + 1,
-                              title: t.title,
-                              subtitle: t.artistName,
-                              artworkUrl: t.artworkUrl,
-                              playCount: t.playCount,
-                              onTap: () => context.push('/album/${t.albumId}'),
-                            ),
-                        ],
-                      ),
-                    if (s.topArtists.isNotEmpty)
-                      _TopSection(
-                        title: 'Top artistes',
-                        children: [
-                          for (final (i, a) in s.topArtists.take(5).indexed)
-                            _TopTile(
-                              rank: i + 1,
-                              title: a.name,
-                              artworkUrl: a.imageUrl,
-                              round: true,
-                              playCount: a.playCount,
-                              onTap: () => context.push('/artist/${a.id}'),
-                            ),
-                        ],
-                      ),
-                    if (s.topAlbums.isNotEmpty)
-                      _TopSection(
-                        title: 'Top albums',
-                        children: [
-                          for (final (i, a) in s.topAlbums.take(5).indexed)
-                            _TopTile(
-                              rank: i + 1,
-                              title: a.name,
-                              subtitle: a.artistName,
-                              artworkUrl: a.artworkUrl,
-                              playCount: a.playCount,
-                              onTap: () => context.push('/album/${a.id}'),
-                            ),
-                        ],
-                      ),
+                    ...periode.when(
+                      skipError: _periode == PeriodeStats.toujours,
+                      loading: () => const [
+                        Padding(
+                          padding: EdgeInsets.symmetric(vertical: 32),
+                          child: Center(child: CircularProgressIndicator()),
+                        ),
+                      ],
+                      // Déjà dite en haut, à la place des chiffres.
+                      error: (_, _) => const [],
+                      data: (p) => p.hasPlays
+                          ? _tops(p)
+                          : [
+                              Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 24),
+                                child: Text(
+                                  _periode.vide,
+                                  textAlign: TextAlign.center,
+                                ),
+                              ),
+                            ],
+                    ),
                     if (s.recentPlays.isNotEmpty) ...[
                       Padding(
                         padding: const EdgeInsets.fromLTRB(0, 8, 0, 4),
@@ -208,6 +239,92 @@ class StatsScreen extends ConsumerWidget {
       ),
     );
   }
+
+  List<Widget> _tops(ListeningStats p) => [
+    if (p.topSongs.isNotEmpty)
+      _TopSection(
+        title: 'Top titres',
+        children: [
+          for (final (i, t) in p.topSongs.take(5).indexed)
+            _TopTile(
+              rank: i + 1,
+              title: t.title,
+              subtitle: t.artistName,
+              artworkUrl: t.artworkUrl,
+              playCount: t.playCount,
+              onTap: () => context.push('/album/${t.albumId}'),
+            ),
+        ],
+      ),
+    if (p.topArtists.isNotEmpty)
+      _TopSection(
+        title: 'Top artistes',
+        children: [
+          for (final (i, a) in p.topArtists.take(5).indexed)
+            _TopTile(
+              rank: i + 1,
+              title: a.name,
+              artworkUrl: a.imageUrl,
+              round: true,
+              playCount: a.playCount,
+              onTap: () => context.push('/artist/${a.id}'),
+            ),
+        ],
+      ),
+    if (p.topAlbums.isNotEmpty)
+      _TopSection(
+        title: 'Top albums',
+        children: [
+          for (final (i, a) in p.topAlbums.take(5).indexed)
+            _TopTile(
+              rank: i + 1,
+              title: a.name,
+              subtitle: a.artistName,
+              artworkUrl: a.artworkUrl,
+              playCount: a.playCount,
+              onTap: () => context.push('/album/${a.id}'),
+            ),
+        ],
+      ),
+  ];
+}
+
+/// Une rangée de puces, comme les genres de la bibliothèque.
+class _ChoixPeriode extends StatelessWidget {
+  const _ChoixPeriode({required this.choisie, required this.onChoisie});
+
+  final PeriodeStats choisie;
+  final ValueChanged<PeriodeStats> onChoisie;
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    scrollDirection: Axis.horizontal,
+    clipBehavior: Clip.none,
+    child: Row(
+      spacing: 6,
+      children: [
+        for (final p in PeriodeStats.values)
+          Builder(
+            builder: (puce) => ChoiceChip(
+              label: Text(p.nom),
+              selected: p == choisie,
+              onSelected: (_) {
+                onChoisie(p);
+                // La puce touchée au bord de l'écran vient au milieu ; la
+                // rangée seule bouge (pas la page, comme avec ensureVisible
+                // de Scrollable).
+                Scrollable.of(puce).position.ensureVisible(
+                  puce.findRenderObject()!,
+                  alignment: 0.5,
+                  duration: const Duration(milliseconds: 250),
+                  curve: Curves.easeOut,
+                );
+              },
+            ),
+          ),
+      ],
+    ),
+  );
 }
 
 /// « il y a X » — partagé avec l'écran d'accueil (Derniers joués).
@@ -224,15 +341,17 @@ String relativeTime(DateTime? t) {
 class _StatTiles extends StatelessWidget {
   const _StatTiles(this.g);
 
-  final StatsGeneral g;
+  /// Null pendant la lecture : les cartes gardent leur place.
+  final StatsGeneral? g;
 
   @override
   Widget build(BuildContext context) {
+    final g = this.g;
     final tiles = [
-      ('Écoutes', '${g.totalPlays}'),
-      ("Temps d'écoute", g.totalListenTimeFormatted),
-      ('Titres uniques', '${g.uniqueSongsPlayed}'),
-      ('Complétion', '${g.completionRate} %'),
+      ('Écoutes', g == null ? '…' : '${g.totalPlays}'),
+      ("Temps d'écoute", g?.totalListenTimeFormatted ?? '…'),
+      ('Titres uniques', g == null ? '…' : '${g.uniqueSongsPlayed}'),
+      ('Complétion', g == null ? '…' : '${g.completionRate} %'),
     ];
     return GridView.count(
       crossAxisCount: 2,

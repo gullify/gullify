@@ -2,6 +2,12 @@
 /**
  * Gullify - Statistics API
  * Returns comprehensive listening statistics for the authenticated user.
+ *
+ * `depuis` (facultatif, secondes Unix) : seulement les chiffres et les trois
+ * tops des écoutes faites depuis cet instant. L'app calcule le début (« cette
+ * semaine »… à l'heure de la personne) : le serveur vit en UTC. La réponse
+ * répète `depuis` ; un serveur d'avant ne le fait pas, l'app le sait ainsi.
+ * Sans `depuis` : tout, depuis toujours.
  */
 header('Content-Type: application/json');
 
@@ -35,6 +41,14 @@ if (empty($user)) {
     exit;
 }
 
+$depuis = $_GET['depuis'] ?? null;
+if ($depuis !== null && (!is_string($depuis) || !preg_match('/^\d{1,10}$/', $depuis))) {
+    echo json_encode(['success' => false, 'error' => 'Paramètre depuis invalide']);
+    exit;
+}
+$filtreDepuis = $depuis !== null ? 'AND ph.played_at >= FROM_UNIXTIME(?)' : '';
+$argsPeriode  = $depuis !== null ? [$user, (int)$depuis] : [$user];
+
 try {
     $db   = new Database();
     $conn = $db->getConnection();
@@ -52,9 +66,9 @@ try {
         JOIN songs s   ON ph.song_id = s.id
         JOIN albums al ON s.album_id = al.id
         JOIN artists a ON al.artist_id = a.id
-        WHERE ph.user = ?
+        WHERE ph.user = ? $filtreDepuis
     ");
-    $stmt->execute([$user]);
+    $stmt->execute($argsPeriode);
     $gen = $stmt->fetch();
 
     $totalPlays     = (int)($gen['total_plays'] ?? 0);
@@ -91,12 +105,12 @@ try {
         JOIN songs s   ON ph.song_id = s.id
         JOIN albums al ON s.album_id = al.id
         JOIN artists a ON al.artist_id = a.id
-        WHERE ph.user = ?
+        WHERE ph.user = ? $filtreDepuis
         GROUP BY s.id, s.title, s.album_id, al.name, a.id, a.name
         ORDER BY play_count DESC
         LIMIT 20
     ");
-    $stmt->execute([$user]);
+    $stmt->execute($argsPeriode);
     $topSongs = [];
     while ($r = $stmt->fetch()) {
         $topSongs[] = [
@@ -118,12 +132,12 @@ try {
         JOIN songs s   ON ph.song_id = s.id
         JOIN albums al ON s.album_id = al.id
         JOIN artists a ON al.artist_id = a.id
-        WHERE ph.user = ?
+        WHERE ph.user = ? $filtreDepuis
         GROUP BY a.id, a.name
         ORDER BY play_count DESC
         LIMIT 12
     ");
-    $stmt->execute([$user]);
+    $stmt->execute($argsPeriode);
     $topArtists = [];
     while ($r = $stmt->fetch()) {
         $topArtists[] = [
@@ -142,12 +156,12 @@ try {
         JOIN songs s   ON ph.song_id = s.id
         JOIN albums al ON s.album_id = al.id
         JOIN artists a ON al.artist_id = a.id
-        WHERE ph.user = ?
+        WHERE ph.user = ? $filtreDepuis
         GROUP BY al.id, al.name, a.id, a.name
         ORDER BY play_count DESC
         LIMIT 12
     ");
-    $stmt->execute([$user]);
+    $stmt->execute($argsPeriode);
     $topAlbums = [];
     while ($r = $stmt->fetch()) {
         $topAlbums[] = [
@@ -158,6 +172,21 @@ try {
             'play_count'  => (int)$r['play_count'],
             'artworkUrl'  => ImageUrl::album($r['id']),
         ];
+    }
+
+    // Une période : les graphiques, les genres et l'historique n'en dépendent pas.
+    if ($depuis !== null) {
+        echo json_encode([
+            'success' => true,
+            'data'    => [
+                'depuis'     => (int)$depuis,
+                'general'    => $general,
+                'topSongs'   => $topSongs,
+                'topArtists' => $topArtists,
+                'topAlbums'  => $topAlbums,
+            ],
+        ], JSON_UNESCAPED_UNICODE);
+        return;
     }
 
     // ── 5. Daily plays — last 30 days ────────────────────────────────────────

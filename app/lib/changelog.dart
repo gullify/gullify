@@ -8,6 +8,9 @@ class ReleaseNote {
 }
 
 const kChangelog = <ReleaseNote>[
+  ReleaseNote('3.110.0', [
+    'Statistiques : choisis « Cette semaine », « Ce mois », « Cette année » ou « Depuis toujours » en haut de l\'écran pour voir tes titres, artistes et albums les plus écoutés de cette période, avec ses chiffres (serveur 1.28.0).',
+  ]),
   ReleaseNote('3.109.0', [
     'App fermée, le bouton « lecture » du casque, de la montre ou de la voiture en Bluetooth reprend ta dernière écoute là où tu l\'avais laissée, avec la suite de la file. Avant, il ne se passait rien.',
   ]),

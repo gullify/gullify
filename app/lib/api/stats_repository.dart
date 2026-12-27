@@ -155,6 +155,36 @@ class ListeningStats {
   bool get hasPlays => general.totalPlays > 0;
 }
 
+/// La période des chiffres et des tops. Ce sont des périodes de calendrier, à
+/// l'heure du téléphone : la semaine commence le lundi (comme « Par jour »),
+/// le mois le 1er, l'année le 1er janvier.
+enum PeriodeStats {
+  semaine('Cette semaine', 'Aucune écoute cette semaine.'),
+  mois('Ce mois', 'Aucune écoute ce mois-ci.'),
+  annee('Cette année', 'Aucune écoute cette année.'),
+  toujours('Depuis toujours', 'Aucune écoute.');
+
+  const PeriodeStats(this.nom, this.vide);
+
+  final String nom;
+
+  /// Ce qui s'écrit à la place des tops quand la période est vide.
+  final String vide;
+
+  /// Le premier instant de la période ; null = pas de limite.
+  DateTime? debut(DateTime maintenant) => switch (this) {
+    // Le constructeur recule lui-même au mois (ou à l'année) d'avant.
+    semaine => DateTime(
+      maintenant.year,
+      maintenant.month,
+      maintenant.day - (maintenant.weekday - DateTime.monday),
+    ),
+    mois => DateTime(maintenant.year, maintenant.month),
+    annee => DateTime(maintenant.year),
+    toujours => null,
+  };
+}
+
 class StatsRepository {
   StatsRepository(this._client);
 
@@ -169,8 +199,22 @@ class StatsRepository {
         query: {'action': 'reset_stats'},
       );
 
-  Future<ListeningStats> stats() async {
-    final data = await _client.get('stats.php') as Map<String, dynamic>;
+  /// [depuis] : seulement les chiffres et les tops à partir de cet instant
+  /// (serveur 1.28.0) ; les graphiques, genres et l'historique sont vides.
+  Future<ListeningStats> stats({DateTime? depuis}) async {
+    final data = await _client.get(
+      'stats.php',
+      query: {
+        if (depuis != null) 'depuis': depuis.millisecondsSinceEpoch ~/ 1000,
+      },
+    ) as Map<String, dynamic>;
+    // Un serveur d'avant ignore `depuis` et rend tout depuis toujours : ne pas
+    // le faire passer pour « cette semaine ».
+    if (depuis != null && data['depuis'] == null) {
+      throw StateError(
+        'Ton serveur ne connaît pas encore les périodes : mets-le à jour.',
+      );
+    }
 
     final genreChart = data['genreChart'] as Map<String, dynamic>? ?? {};
     final genreLabels =
