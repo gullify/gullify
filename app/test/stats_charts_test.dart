@@ -280,10 +280,10 @@ void main() {
       await tester.tap(find.text(nom));
     }
 
-    test('commence le lundi, le 1er du mois, le 1er janvier', () {
+    test('commence le dimanche, le 1er du mois, le 1er janvier', () {
       // Le samedi 26 décembre 2026, en plein après-midi.
       final t = DateTime(2026, 12, 26, 15, 30);
-      expect(PeriodeStats.semaine.debut(t), DateTime(2026, 12, 21));
+      expect(PeriodeStats.semaine.debut(t), DateTime(2026, 12, 20));
       expect(PeriodeStats.mois.debut(t), DateTime(2026, 12));
       expect(PeriodeStats.annee.debut(t), DateTime(2026));
       expect(PeriodeStats.toujours.debut(t), isNull);
@@ -293,16 +293,16 @@ void main() {
       // Le vendredi 1er janvier 2027 : la semaine a commencé en décembre.
       expect(
         PeriodeStats.semaine.debut(DateTime(2027, 1, 1, 0, 5)),
-        DateTime(2026, 12, 28),
+        DateTime(2026, 12, 27),
       );
-      // Le lundi lui-même, et le dimanche qui ferme la même semaine.
+      // Le dimanche lui-même, et le samedi soir qui ferme la même semaine.
       expect(
-        PeriodeStats.semaine.debut(DateTime(2026, 12, 21)),
-        DateTime(2026, 12, 21),
+        PeriodeStats.semaine.debut(DateTime(2026, 12, 20)),
+        DateTime(2026, 12, 20),
       );
       expect(
-        PeriodeStats.semaine.debut(DateTime(2026, 12, 27, 23, 59)),
-        DateTime(2026, 12, 21),
+        PeriodeStats.semaine.debut(DateTime(2026, 12, 26, 23, 59)),
+        DateTime(2026, 12, 20),
       );
     });
 

@@ -156,8 +156,8 @@ class ListeningStats {
 }
 
 /// La période des chiffres et des tops. Ce sont des périodes de calendrier, à
-/// l'heure du téléphone : la semaine commence le lundi (comme « Par jour »),
-/// le mois le 1er, l'année le 1er janvier.
+/// l'heure du téléphone : la semaine va du dimanche au samedi, le mois
+/// commence le 1er, l'année le 1er janvier.
 enum PeriodeStats {
   semaine('Cette semaine', 'Aucune écoute cette semaine.'),
   mois('Ce mois', 'Aucune écoute ce mois-ci.'),
@@ -177,7 +177,8 @@ enum PeriodeStats {
     semaine => DateTime(
       maintenant.year,
       maintenant.month,
-      maintenant.day - (maintenant.weekday - DateTime.monday),
+      // weekday : lundi = 1 … dimanche = 7, donc 0 jour à reculer le dimanche.
+      maintenant.day - maintenant.weekday % 7,
     ),
     mois => DateTime(maintenant.year, maintenant.month),
     annee => DateTime(maintenant.year),

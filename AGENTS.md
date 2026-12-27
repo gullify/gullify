@@ -216,6 +216,6 @@ administrateur. GulliFY n'a pas de « données précieuses orphelines » : rien 
   dans la réponse (un serveur d'avant ne le répète pas : l'app dit « mets-le à jour » au lieu de montrer des totaux
   faux). Sans `depuis` : la réponse d'avant, inchangée.
 - C'est l'APP qui calcule le début (`PeriodeStats.debut`, `api/stats_repository.dart`), à l'heure du téléphone :
-  semaine du lundi, 1er du mois, 1er janvier. L'écran s'ouvre sur « Cette semaine » ; les graphiques, les genres et
+  semaine du DIMANCHE au samedi (Maxime), 1er du mois, 1er janvier. L'écran s'ouvre sur « Cette semaine » ; les graphiques, les genres et
   l'historique restent ceux de `statsProvider` (depuis toujours), relu à l'ouverture.
 - Essais : `scripts/test-stats.php` (base jetable), `app/test/stats_charts_test.dart` groupe « la période ».
