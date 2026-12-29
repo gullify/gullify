@@ -238,3 +238,8 @@ administrateur. GulliFY n'a pas de « données précieuses orphelines » : rien 
 - Rien ne reste : le PDF part dès la conversion finie, le résultat dès que l'app l'a pris, les oubliés après 30 jours.
   20 Mo au plus, 5 demandes en attente par personne. Audiveris (AGPL) n'est pas dans l'image publique.
 - Essais : `scripts/test-partitions.php` (base jetable, en `www-data`, sans conversion).
+
+## PianiFY : les chansons sur tous les appareils (serveur 1.31.0)
+- `api/v2/chansons.php` (liste, ajouter = le fichier tel quel dans le corps, fichier, retirer), `src/Chansons.php`, table `pianify_chansons`
+  (fichier en base, propre à chaque compte, 8 Mo et 500 chansons au plus). Une chanson retirée laisse une ligne vide : les autres appareils
+  la retirent alors aussi. Essais : `scripts/test-chansons.php` (base jetable, en `www-data`).

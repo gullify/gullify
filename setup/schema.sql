@@ -478,6 +478,18 @@ CREATE TABLE IF NOT EXISTS partitions_pdf (
     KEY idx_user (user)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- PianiFY : les chansons de chaque personne, sur tous ses appareils (src/Chansons.php)
+CREATE TABLE IF NOT EXISTS pianify_chansons (
+    user VARCHAR(100) NOT NULL,
+    id VARCHAR(40) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,   -- choisi par l'appareil
+    nom VARCHAR(200) NOT NULL,
+    pdf TINYINT(1) NOT NULL DEFAULT 0,
+    ajout BIGINT NOT NULL,                                           -- en ms, l'heure de l'appareil
+    contenu MEDIUMBLOB NULL,
+    retiree_le DATETIME NULL,
+    PRIMARY KEY (user, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- Views
 CREATE OR REPLACE VIEW top_songs AS
     SELECT s.id as song_id, s.title, a.name as artist, al.name as album,
