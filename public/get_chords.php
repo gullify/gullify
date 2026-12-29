@@ -51,7 +51,7 @@ try {
         exit;
     }
 
-    $cleanTitle = chords_clean_title($title);
+    $cleanTitle = chords_clean_title($title, $artist);
     $searchUrl  = 'https://www.ultimate-guitar.com/search.php?' . http_build_query([
         'search_type' => 'title',
         'value'       => $artist . ' ' . $cleanTitle,
@@ -66,10 +66,13 @@ try {
         if ($cached = $stmt->fetch()) {
             $age = time() - (int)$cached['ts'];
             $hit = $cached['payload'] !== null;
+            // Avant la 1.32.0, la grille d'une autre chanson du même artiste a pu être gardée : on la redemande.
+            $garde = $hit ? json_decode((string)$cached['payload'], true) : null;
+            if ($hit && !chords_same_song((string)($garde['artist'] ?? ''), (string)($garde['title'] ?? ''), $artist, $cleanTitle)) $age = PHP_INT_MAX;
             if ($age < ($hit ? CHORDS_TTL_HIT : CHORDS_TTL_MISS)) {
                 echo json_encode([
                     'success'   => true,
-                    'chords'    => $hit ? json_decode((string)$cached['payload'], true) : null,
+                    'chords'    => $garde,
                     'searchUrl' => $searchUrl,
                     'cached'    => true,
                 ], JSON_UNESCAPED_UNICODE);
@@ -125,29 +128,30 @@ function chords_ensure_table(PDO $db): void {
  * Renvoie null si rien d'exploitable (l'appelant met alors un cache négatif).
  */
 function chords_fetch_ultimate_guitar(string $artist, string $title): ?array {
-    $html = chords_http_get('https://www.ultimate-guitar.com/search.php?' . http_build_query([
-        'search_type' => 'title',
-        'value'       => $artist . ' ' . $title,
-    ]));
-    if (!$html) return null;
-
-    $store   = chords_js_store($html);
-    $results = $store['store']['page']['data']['results'] ?? null;
-    if (!is_array($results)) return null;
-
+    // Artiste + titre d'abord ; si la chanson n'y est pas (« Help! » se noie dans les plus populaires), le titre seul.
     $best      = null;
     $bestScore = -1.0;
-    foreach ($results as $r) {
-        if (($r['type'] ?? '') !== 'Chords') continue;
-        $url = (string)($r['tab_url'] ?? '');
-        // Les entrées « Pro » renvoient vers l'appli payante : pas de grille.
-        if (!str_contains($url, 'tabs.ultimate-guitar.com/tab/')) continue;
+    foreach ([$artist . ' ' . $title, $title] as $value) {
+        $html = chords_http_get('https://www.ultimate-guitar.com/search.php?' . http_build_query([
+            'search_type' => 'title',
+            'value'       => $value,
+        ]));
+        $results = $html ? (chords_js_store($html)['store']['page']['data']['results'] ?? null) : null;
+        foreach (is_array($results) ? $results : [] as $r) {
+            if (($r['type'] ?? '') !== 'Chords') continue;
+            $url = (string)($r['tab_url'] ?? '');
+            // Les entrées « Pro » renvoient vers l'appli payante : pas de grille.
+            if (!str_contains($url, 'tabs.ultimate-guitar.com/tab/')) continue;
+            // La bonne chanson ou rien : sans ça, la plus populaire de l'artiste l'emportait.
+            if (!chords_same_song((string)($r['artist_name'] ?? ''), (string)($r['song_name'] ?? ''), $artist, $title)) continue;
 
-        $score = chords_score($r, $artist, $title);
-        if ($score > $bestScore) {
-            $bestScore = $score;
-            $best      = $r;
+            $score = (float)($r['rating'] ?? 0) * log10((int)($r['votes'] ?? 0) + 10);
+            if ($score > $bestScore) {
+                $bestScore = $score;
+                $best      = $r;
+            }
         }
+        if ($best) break;
     }
     if (!$best) return null;
 
@@ -178,37 +182,14 @@ function chords_fetch_ultimate_guitar(string $artist, string $title): ?array {
     ];
 }
 
-/** Note un résultat de recherche : popularité pondérée par la ressemblance. */
-function chords_score(array $result, string $artist, string $title): float {
-    $rating = (float)($result['rating'] ?? 0);
-    $votes  = (int)($result['votes'] ?? 0);
-    $score  = $rating * log10($votes + 10);
-
-    $wantedArtist = chords_normalize($artist);
-    $foundArtist  = chords_normalize((string)($result['artist_name'] ?? ''));
-    if ($wantedArtist !== '' && $foundArtist !== '') {
-        if ($wantedArtist === $foundArtist) {
-            $score += 6;
-        } elseif (str_contains($foundArtist, $wantedArtist) || str_contains($wantedArtist, $foundArtist)) {
-            $score += 3;
-        } else {
-            $score -= 4;
-        }
-    }
-
-    $wantedTitle = chords_normalize($title);
-    $foundTitle  = chords_normalize((string)($result['song_name'] ?? ''));
-    if ($wantedTitle !== '' && $foundTitle !== '') {
-        if ($wantedTitle === $foundTitle) {
-            $score += 4;
-        } elseif (str_contains($foundTitle, $wantedTitle) || str_contains($wantedTitle, $foundTitle)) {
-            $score += 2;
-        } else {
-            $score -= 3;
-        }
-    }
-
-    return $score;
+/** Même chanson, même artiste ? Sans accents, ponctuation, « The » ni parenthèses. */
+function chords_same_song(string $foundArtist, string $foundTitle, string $artist, string $title): bool {
+    $a = fn(string $s) => preg_replace('/^the /', '', chords_normalize($s));
+    $t = fn(string $s) => chords_normalize((string)(preg_replace('/\s*[\(\[].*?[\)\]]/u', '', $s) ?: $s));
+    $fa = $a($foundArtist);
+    $wa = $a($artist);
+    if ($fa === '' || $wa === '' || ($fa !== $wa && !str_contains(" $fa ", " $wa ") && !str_contains(" $wa ", " $fa "))) return false;
+    return $t($foundTitle) !== '' && $t($foundTitle) === $t($title);
 }
 
 /**
@@ -245,16 +226,20 @@ function chords_clean_content(string $content): string {
 }
 
 /** Titre de bibliothèque → titre cherchable (sans « feat. », « Remastered »…). */
-function chords_clean_title(string $title): string {
-    $t = preg_replace('/\s*[\(\[][^\)\]]*(feat\.?|ft\.?|with|remaster|remasteris|version|edit|live|mix|mono|stereo|bonus)[^\)\]]*[\)\]]/iu', '', $title);
-    $t = preg_replace('/\s*-\s*(remaster|remasteris|live|single|radio|album)\b.*$/iu', '', (string)$t);
+function chords_clean_title(string $title, string $artist = ''): string {
+    // « 03 - Heaven », « 19 Jean Leloup - Balade à Toronto » : le nom du fichier a servi de titre.
+    $qui = preg_quote(trim($artist), '/');
+    $t = preg_replace('/^\s*\d{1,3}\s*[-._]\s*(?=\p{L})/u', '', $title);
+    if ($qui !== '') $t = preg_replace('/^\s*(\d{1,3}\s+)?' . $qui . '\s*-\s*/iu', '', (string)$t);
+    $t = preg_replace('/\s*[\(\[][^\)\]]*(feat\.?|ft\.?|with|remaster|remasteris|version|edit|live|mix|mono|stereo|bonus)[^\)\]]*[\)\]]/iu', '', (string)$t);
+    $t = preg_replace('/\s*-\s*(remaster|remasteris|live|single|radio|album|lofi|demo)\b.*$/iu', '', (string)$t);
     $t = trim((string)$t);
     return $t !== '' ? $t : $title;
 }
 
 /** Minuscules sans accents ni ponctuation, pour comparer des noms. */
 function chords_normalize(string $s): string {
-    $s = mb_strtolower(trim($s));
+    $s = str_replace(["'", '’', '‘', '`', '.'], '', mb_strtolower(trim($s)));
     if (function_exists('iconv')) {
         $ascii = @iconv('UTF-8', 'ASCII//TRANSLIT', $s);
         if ($ascii !== false) $s = strtolower($ascii);

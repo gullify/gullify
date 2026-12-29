@@ -243,3 +243,8 @@ administrateur. GulliFY n'a pas de « données précieuses orphelines » : rien 
 - `api/v2/chansons.php` (liste, ajouter = le fichier tel quel dans le corps, fichier, retirer), `src/Chansons.php`, table `pianify_chansons`
   (fichier en base, propre à chaque compte, 8 Mo et 500 chansons au plus). Une chanson retirée laisse une ligne vide : les autres appareils
   la retirent alors aussi. Essais : `scripts/test-chansons.php` (base jetable, en `www-data`).
+
+## Accords : la bonne chanson ou rien (serveur 1.32.0)
+- `get_chords.php` : titre ET artiste doivent correspondre (`chords_same_song`), sinon pas de grille ; avant, la plus populaire de l'artiste
+  l'emportait (« Help! » recevait « Let It Be » : 15 titres sur 53 à la maison). Recherche artiste + titre, puis titre seul. Une vieille
+  grille fausse gardée en base est redemandée. GuitariFY (`~/projets/guitarify`) s'en sert. Essai : `scripts/test-accords.php` (sans réseau ni base).
