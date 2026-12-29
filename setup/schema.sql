@@ -447,6 +447,23 @@ CREATE TABLE IF NOT EXISTS livre_progression (
     FOREIGN KEY (livre_id) REFERENCES livres(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- DrumiFY : les notes de batterie calculées par la maison (src/Batterie.php)
+CREATE TABLE IF NOT EXISTS batterie_notes (
+    cle CHAR(32) PRIMARY KEY,            -- md5 du fichier sur le disque
+    chemin VARCHAR(500) NOT NULL,        -- comme songs.file_path
+    fichier VARCHAR(1000) NOT NULL,
+    etat ENUM('file','calcul','prete','vide','echec') NOT NULL DEFAULT 'file',
+    duree INT NOT NULL DEFAULT 0,
+    notes INT NOT NULL DEFAULT 0,
+    essais TINYINT NOT NULL DEFAULT 0,
+    mot VARCHAR(255) NULL,
+    demande_le DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    debut_le DATETIME NULL,
+    fini_le DATETIME NULL,
+    KEY idx_etat (etat, demande_le),
+    KEY idx_chemin (chemin)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- Views
 CREATE OR REPLACE VIEW top_songs AS
     SELECT s.id as song_id, s.title, a.name as artist, al.name as album,

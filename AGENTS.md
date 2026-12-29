@@ -219,3 +219,14 @@ administrateur. GulliFY n'a pas de « données précieuses orphelines » : rien 
   semaine du DIMANCHE au samedi (Maxime), 1er du mois, 1er janvier. L'écran s'ouvre sur « Cette semaine » ; les graphiques, les genres et
   l'historique restent ceux de `statsProvider` (depuis toujours), relu à l'ouverture.
 - Essais : `scripts/test-stats.php` (base jetable), `app/test/stats_charts_test.dart` groupe « la période ».
+
+## DrumiFY : les notes de batterie (serveur 1.29.0)
+- L'app du casque (`~/projets/batterie-vr`) demande les notes d'une chanson ; `api/v2/batterie.php` (liste, demander,
+  partie, son) les rend. Table `batterie_notes` (`Batterie::assurerTable`, aussi dans `schema.sql`), une ligne par
+  FICHIER : deux comptes qui demandent la même chanson partagent le calcul, chacun ne voit que ce qui est à lui.
+- GulliFY ne calcule RIEN : un service hors du conteneur (`~/projets/batterie-notes/maison/`, sur la maison seulement)
+  prend les demandes par `docker exec … scripts/batterie-file.php attendre` et rend le résultat par `finir`. Sans
+  service vivant (`moteur` faux depuis 180 s), l'app ne montre pas le bouton. Rien à faire pour les autres serveurs.
+- Résultats : `data/batterie/<clé>/{partie.json,sans.mp3,batteur.mp3}`, environ 8 Mo pour 3 minutes. La musique n'est
+  jamais touchée. Le calcul (ADTOF, Demucs) est sous licence non commerciale : ne pas le mettre dans l'image publique.
+- Essais : `scripts/test-batterie.php` (base jetable, sans calcul).
