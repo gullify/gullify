@@ -230,3 +230,11 @@ administrateur. GulliFY n'a pas de « données précieuses orphelines » : rien 
 - Résultats : `data/batterie/<clé>/{partie.json,sans.mp3,batteur.mp3}`, environ 8 Mo pour 3 minutes. La musique n'est
   jamais touchée. Le calcul (ADTOF, Demucs) est sous licence non commerciale : ne pas le mettre dans l'image publique.
 - Essais : `scripts/test-batterie.php` (base jetable, sans calcul).
+
+## PianiFY : les partitions en PDF (serveur 1.30.0)
+- Même chemin que DrumiFY : `api/v2/partitions.php` (demander = le PDF tel quel dans le corps, liste, mxl, retirer), `src/Partitions.php`,
+  table `partitions_pdf` (`assurerTable`, aussi dans `schema.sql`), propre à chaque compte. GulliFY ne convertit RIEN : le service
+  de la maison (`~/projets/pianify/partitions/maison/`) passe par `docker exec … scripts/partitions-file.php`.
+- Rien ne reste : le PDF part dès la conversion finie, le résultat dès que l'app l'a pris, les oubliés après 30 jours.
+  20 Mo au plus, 5 demandes en attente par personne. Audiveris (AGPL) n'est pas dans l'image publique.
+- Essais : `scripts/test-partitions.php` (base jetable, en `www-data`, sans conversion).

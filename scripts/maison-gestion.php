@@ -218,6 +218,7 @@ const MG_DONNEES_PERSONNELLES = [
     // Livres audio : l'INDEX et la progression (pistes, chapitres en cascade). Les fichiers restent.
     'livre_progression' => 'user',
     'livres' => 'user',
+    'partitions_pdf' => 'user',     // PianiFY : ses PDF en attente (le service efface les fichiers restés)
     'artists' => 'user',          // l'INDEX de sa bibliothèque (+ albums, songs en cascade)
 ];
 

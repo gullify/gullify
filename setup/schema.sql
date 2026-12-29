@@ -464,6 +464,20 @@ CREATE TABLE IF NOT EXISTS batterie_notes (
     KEY idx_chemin (chemin)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- PianiFY : les partitions en PDF que la maison convertit (src/Partitions.php)
+CREATE TABLE IF NOT EXISTS partitions_pdf (
+    cle CHAR(32) PRIMARY KEY,
+    user VARCHAR(100) NOT NULL,
+    nom VARCHAR(200) NOT NULL,           -- le nom du fichier envoyé
+    etat ENUM('file','calcul','prete','echec') NOT NULL DEFAULT 'file',
+    morceaux INT NOT NULL DEFAULT 0,
+    essais TINYINT NOT NULL DEFAULT 0,
+    mot VARCHAR(255) NULL,
+    demande_le DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    KEY idx_etat (etat, demande_le),
+    KEY idx_user (user)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- Views
 CREATE OR REPLACE VIEW top_songs AS
     SELECT s.id as song_id, s.title, a.name as artist, al.name as album,
